@@ -114,7 +114,7 @@ const AyetCard = React.memo(function AyetCard({ verse, colorIndex, C }: { verse:
 
 const SurahHeader = React.memo(function SurahHeader({ section, totalVerses, C }: { section: SurahSection; totalVerses: number; C: ThemeColors }) {
   return (
-    <View style={[styles.surahHeader, { backgroundColor: C.background, borderBottomColor: C.border }]}>
+    <View style={[styles.surahHeader, { backgroundColor: C.card, borderColor: C.border }]}>
       <View style={styles.surahHeaderLeft}>
         <View style={[styles.surahNumberBadge, { backgroundColor: C.primary }]}>
           <Text style={styles.surahNumberText}>{section.surahNumber}</Text>
@@ -245,11 +245,12 @@ export default function AyetDiscoveryScreen() {
 
       {/* Sectioned Verse List */}
       <SectionList
+        style={styles.sectionList}
         sections={sections}
         keyExtractor={(item) => item.id.toString()}
         contentContainerStyle={[styles.listContent, sections.length === 0 && styles.emptyList]}
         showsVerticalScrollIndicator={false}
-        stickySectionHeadersEnabled={true}
+        stickySectionHeadersEnabled={false}
         renderSectionHeader={({ section }) => (
           <SurahHeader section={section} totalVerses={section.data.length} C={C} />
         )}
@@ -315,6 +316,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     overflow: 'hidden',
   },
+  sectionList: { flex: 1 },
   listContent: { paddingBottom: 30 },
   emptyList: { flex: 1 },
 
@@ -325,8 +327,11 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 20,
     paddingVertical: 14,
-    borderBottomWidth: 1,
-    marginTop: 8,
+    borderWidth: 1,
+    borderRadius: 16,
+    marginHorizontal: 16,
+    marginTop: 16,
+    marginBottom: 8,
   },
   surahHeaderLeft: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   surahNumberBadge: {
