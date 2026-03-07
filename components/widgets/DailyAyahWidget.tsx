@@ -86,7 +86,7 @@ export default function DailyAyahWidget() {
           <View style={[styles.badge, { backgroundColor: C.primaryBg }]}>
             <Text style={styles.badgeIcon}>{categoryInfo.icon}</Text>
             <Text style={[styles.badgeText, { color: categoryInfo.color }]}>
-              G\u00FCn\u00FCn Ayeti
+              {'Günün Ayeti'}
             </Text>
           </View>
           <Text style={[styles.surahRef, { color: C.textMuted }]}>

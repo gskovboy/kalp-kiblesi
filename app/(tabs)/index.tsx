@@ -16,7 +16,7 @@ import Svg, { Circle, G, Polygon, Path } from 'react-native-svg';
 import { Shadow } from '@/constants/theme';
 import { useTheme } from '@/contexts/ThemeContext';
 import { ESMAUL_HUSNA, DAILY_DUAS, ISLAMIC_FACTS } from '@/constants/islamicData';
-import { fetchPrayerTimes, getNextPrayer, getPrayerList, DailyPrayerTimes } from '@/lib/prayerTimes';
+import { fetchPrayerTimes, getPrayerList, DailyPrayerTimes } from '@/lib/prayerTimes';
 import {
   getTodayPrayers,
   togglePrayer,
@@ -25,7 +25,6 @@ import {
   DailyPrayerRecord,
   PrayerKey,
 } from '@/lib/dailyPrayers';
-import PrayerTimeWidget from '@/components/widgets/PrayerTimeWidget';
 import DailyAyahWidget from '@/components/widgets/DailyAyahWidget';
 import DhikrQuickWidget from '@/components/widgets/DhikrQuickWidget';
 import CelebrationOverlay from '@/components/CelebrationOverlay';
@@ -123,7 +122,6 @@ export default function HomeScreen() {
   const router = useRouter();
   const { C } = useTheme();
   const [prayerTimes, setPrayerTimes] = useState<DailyPrayerTimes | null>(null);
-  const [nextPrayer, setNextPrayer] = useState<{ name: string; time: string; countdown: string } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [dailyRecord, setDailyRecord] = useState<DailyPrayerRecord | null>(null);
   const [showCelebration, setShowCelebration] = useState(false);
@@ -138,7 +136,6 @@ export default function HomeScreen() {
     try {
       const times = await fetchPrayerTimes();
       setPrayerTimes(times);
-      setNextPrayer(getNextPrayer(times));
     } catch {
       // silently fail
     }
@@ -152,11 +149,9 @@ export default function HomeScreen() {
   useEffect(() => {
     loadPrayerTimes();
     loadDailyPrayers();
-    const interval = setInterval(() => {
-      if (prayerTimes) setNextPrayer(getNextPrayer(prayerTimes));
-    }, 60000);
-    return () => clearInterval(interval);
-  }, [loadPrayerTimes, loadDailyPrayers, prayerTimes]);
+    return () => {};
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -212,13 +207,6 @@ export default function HomeScreen() {
 
         {/* Home Screen Widgets Section */}
         <View style={styles.widgetsSection}>
-          {/* Next Prayer Time Widget */}
-          <PrayerTimeWidget
-            nextPrayerName={nextPrayer?.name ?? null}
-            nextPrayerTime={nextPrayer?.time ?? null}
-            countdown={nextPrayer?.countdown ?? null}
-          />
-
           {/* Daily Ayah Widget */}
           <DailyAyahWidget />
 
