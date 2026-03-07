@@ -12,9 +12,11 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Shadow } from '@/constants/theme';
+import { Shadow } from '@/constants/theme';
+import { useTheme } from '@/contexts/ThemeContext';
 import { QURAN_VERSES, QuranVerse } from '@/constants/islamicData';
 import Svg, { Circle, Path } from 'react-native-svg';
+import type { ThemeColors } from '@/contexts/ThemeContext';
 
 
 type Category = 'tumu' | 'sabir' | 'sukur' | 'umut' | 'rahmet' | 'genel';
@@ -28,14 +30,16 @@ const CATEGORIES: { id: Category; label: string; emoji: string }[] = [
   { id: 'genel', label: 'Genel', emoji: '✨' },
 ];
 
-const CARD_COLORS = [
-  [Colors.primary, Colors.primaryDark],
-  [Colors.primaryDark, '#0D2820'],
-  ['#2C5364', '#1A3A48'],
-  ['#5C4033', '#3E2A24'],
-  ['#6B48C8', '#4A3090'],
-  ['#3A7BD5', '#2A5BAA'],
-];
+function getCardColors(C: ThemeColors): string[][] {
+  return [
+    [C.primary, C.primaryDark],
+    [C.primaryDark, '#0D2820'],
+    ['#2C5364', '#1A3A48'],
+    ['#5C4033', '#3E2A24'],
+    ['#6B48C8', '#4A3090'],
+    ['#3A7BD5', '#2A5BAA'],
+  ];
+}
 
 // Sort all verses by Surah number then Ayah number (Quranic order)
 const SORTED_VERSES = [...QURAN_VERSES].sort((a, b) => {
@@ -64,8 +68,9 @@ function groupVersesBySurah(verses: QuranVerse[]): SurahSection[] {
   return Array.from(map.values()).sort((a, b) => a.surahNumber - b.surahNumber);
 }
 
-function AyetCard({ verse, colorIndex }: { verse: QuranVerse; colorIndex: number }) {
-  const colors = CARD_COLORS[colorIndex % CARD_COLORS.length];
+const AyetCard = React.memo(function AyetCard({ verse, colorIndex, C }: { verse: QuranVerse; colorIndex: number; C: ThemeColors }) {
+  const cardColors = getCardColors(C);
+  const colors = cardColors[colorIndex % cardColors.length];
 
   const handleShare = async () => {
     try {
@@ -87,7 +92,7 @@ function AyetCard({ verse, colorIndex }: { verse: QuranVerse; colorIndex: number
       <View style={styles.ayetCardBadge}>
         <Text style={styles.ayetCardBadgeText}>{verse.ayah}. Ayet</Text>
       </View>
-      <Text style={styles.arabicText}>{verse.arabic}</Text>
+      <Text style={[styles.arabicText, { color: C.goldLight }]}>{verse.arabic}</Text>
       <View style={styles.dividerLine} />
       <Text style={styles.turkishText}>{`"${verse.turkish}"`}</Text>
 
@@ -105,18 +110,18 @@ function AyetCard({ verse, colorIndex }: { verse: QuranVerse; colorIndex: number
       </View>
     </View>
   );
-}
+});
 
-function SurahHeader({ section, totalVerses }: { section: SurahSection; totalVerses: number }) {
+const SurahHeader = React.memo(function SurahHeader({ section, totalVerses, C }: { section: SurahSection; totalVerses: number; C: ThemeColors }) {
   return (
-    <View style={styles.surahHeader}>
+    <View style={[styles.surahHeader, { backgroundColor: C.background, borderBottomColor: C.border }]}>
       <View style={styles.surahHeaderLeft}>
-        <View style={styles.surahNumberBadge}>
+        <View style={[styles.surahNumberBadge, { backgroundColor: C.primary }]}>
           <Text style={styles.surahNumberText}>{section.surahNumber}</Text>
         </View>
         <View style={styles.surahHeaderTitles}>
-          <Text style={styles.surahHeaderTitle}>{section.title} Suresi</Text>
-          <Text style={styles.surahHeaderSubtitle}>
+          <Text style={[styles.surahHeaderTitle, { color: C.text }]}>{section.title} Suresi</Text>
+          <Text style={[styles.surahHeaderSubtitle, { color: C.textMuted }]}>
             {section.data.length} ayet
           </Text>
         </View>
@@ -125,19 +130,20 @@ function SurahHeader({ section, totalVerses }: { section: SurahSection; totalVer
         <Svg width="32" height="32" viewBox="0 0 32 32">
           <Path
             d="M16 2 L18.5 11 L28 11 L20.5 17 L23 26 L16 21 L9 26 L11.5 17 L4 11 L13.5 11 Z"
-            fill={`${Colors.primary}30`}
-            stroke={Colors.primary}
+            fill={`${C.primary}30`}
+            stroke={C.primary}
             strokeWidth="1"
           />
         </Svg>
       </View>
     </View>
   );
-}
+});
 
 export default function AyetDiscoveryScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { C } = useTheme();
   const [selectedCategory, setSelectedCategory] = useState<Category>('tumu');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -169,24 +175,24 @@ export default function AyetDiscoveryScreen() {
   }, [filteredVerses]);
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+    <View style={[styles.container, { backgroundColor: C.background, paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
-          <Ionicons name="arrow-back" size={22} color={Colors.text} />
+        <TouchableOpacity style={[styles.backBtn, { backgroundColor: C.card }]} onPress={() => router.back()}>
+          <Ionicons name="arrow-back" size={22} color={C.text} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Ayet Keşfi</Text>
+        <Text style={[styles.headerTitle, { color: C.text }]}>Ayet Keşfi</Text>
         <View style={{ width: 40 }} />
       </View>
 
       {/* Search Bar */}
       <View style={styles.searchContainer}>
-        <View style={styles.searchBar}>
-          <Ionicons name="search-outline" size={18} color={Colors.textMuted} style={styles.searchIcon} />
+        <View style={[styles.searchBar, { backgroundColor: C.card, borderColor: C.border }]}>
+          <Ionicons name="search-outline" size={18} color={C.textMuted} style={styles.searchIcon} />
           <TextInput
-            style={styles.searchInput}
+            style={[styles.searchInput, { color: C.text }]}
             placeholder="Ayet veya sure ara..."
-            placeholderTextColor={Colors.textMuted}
+            placeholderTextColor={C.textMuted}
             value={searchQuery}
             onChangeText={setSearchQuery}
             returnKeyType="search"
@@ -195,7 +201,7 @@ export default function AyetDiscoveryScreen() {
           />
           {searchQuery.length > 0 && (
             <TouchableOpacity onPress={() => setSearchQuery('')} style={styles.clearBtn}>
-              <Ionicons name="close-circle" size={18} color={Colors.textMuted} />
+              <Ionicons name="close-circle" size={18} color={C.textMuted} />
             </TouchableOpacity>
           )}
         </View>
@@ -210,11 +216,19 @@ export default function AyetDiscoveryScreen() {
         contentContainerStyle={styles.categoryScroll}
         renderItem={({ item }) => (
           <TouchableOpacity
-            style={[styles.categoryChip, selectedCategory === item.id && styles.categoryChipActive]}
+            style={[
+              styles.categoryChip,
+              { backgroundColor: C.card, borderColor: C.border },
+              selectedCategory === item.id && { backgroundColor: C.primary, borderColor: C.primary },
+            ]}
             onPress={() => setSelectedCategory(item.id)}
           >
             <Text style={styles.categoryEmoji}>{item.emoji}</Text>
-            <Text style={[styles.categoryLabel, selectedCategory === item.id && styles.categoryLabelActive]}>
+            <Text style={[
+              styles.categoryLabel,
+              { color: C.text },
+              selectedCategory === item.id && styles.categoryLabelActive,
+            ]}>
               {item.label}
             </Text>
           </TouchableOpacity>
@@ -223,10 +237,10 @@ export default function AyetDiscoveryScreen() {
 
       {/* Results count */}
       <View style={styles.resultsRow}>
-        <Text style={styles.resultsText}>
+        <Text style={[styles.resultsText, { color: C.textMuted }]}>
           {filteredVerses.length} ayet • {sections.length} sure
         </Text>
-        <Text style={styles.orderNote}>Kur&apos;an sırasına göre</Text>
+        <Text style={[styles.orderNote, { color: C.primary, backgroundColor: `${C.primary}18` }]}>Kur&apos;an sırasına göre</Text>
       </View>
 
       {/* Sectioned Verse List */}
@@ -237,18 +251,18 @@ export default function AyetDiscoveryScreen() {
         showsVerticalScrollIndicator={false}
         stickySectionHeadersEnabled={true}
         renderSectionHeader={({ section }) => (
-          <SurahHeader section={section} totalVerses={section.data.length} />
+          <SurahHeader section={section} totalVerses={section.data.length} C={C} />
         )}
         renderItem={({ item }) => (
-          <AyetCard verse={item} colorIndex={cardColorIndexMap.get(item.id) ?? 0} />
+          <AyetCard verse={item} colorIndex={cardColorIndexMap.get(item.id) ?? 0} C={C} />
         )}
         SectionSeparatorComponent={() => <View style={styles.sectionSeparator} />}
         ItemSeparatorComponent={() => <View style={styles.itemSeparator} />}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
-            <Ionicons name="search-outline" size={48} color={Colors.textMuted} />
-            <Text style={styles.emptyTitle}>Sonuç bulunamadı</Text>
-            <Text style={styles.emptySubtitle}>
+            <Ionicons name="search-outline" size={48} color={C.textMuted} />
+            <Text style={[styles.emptyTitle, { color: C.text }]}>Sonuç bulunamadı</Text>
+            <Text style={[styles.emptySubtitle, { color: C.textMuted }]}>
               &quot;{searchQuery}&quot; için ayet bulunamadı.{'\n'}Farklı bir kelime deneyin.
             </Text>
           </View>
@@ -259,35 +273,31 @@ export default function AyetDiscoveryScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
+  container: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 12, paddingBottom: 8 },
-  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: Colors.card, alignItems: 'center', justifyContent: 'center', ...Shadow.sm },
-  headerTitle: { flex: 1, textAlign: 'center', fontSize: 20, fontWeight: '700', color: Colors.text },
+  backBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', ...Shadow.sm },
+  headerTitle: { flex: 1, textAlign: 'center', fontSize: 20, fontWeight: '700' },
   searchContainer: { paddingHorizontal: 20, paddingBottom: 4 },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.card,
     borderRadius: 16,
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderWidth: 1,
-    borderColor: Colors.border,
     ...Shadow.sm,
   },
   searchIcon: { marginRight: 8 },
   searchInput: {
     flex: 1,
     fontSize: 15,
-    color: Colors.text,
     paddingVertical: 0,
   },
   clearBtn: { padding: 2 },
   categoryScroll: { paddingHorizontal: 20, paddingVertical: 10, gap: 8 },
-  categoryChip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: Colors.card, borderWidth: 1, borderColor: Colors.border },
-  categoryChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  categoryChip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, borderWidth: 1 },
   categoryEmoji: { fontSize: 14 },
-  categoryLabel: { fontSize: 13, color: Colors.text, fontWeight: '500' },
+  categoryLabel: { fontSize: 13, fontWeight: '500' },
   categoryLabelActive: { color: '#fff', fontWeight: '700' },
   resultsRow: {
     flexDirection: 'row',
@@ -296,15 +306,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingBottom: 8,
   },
-  resultsText: { fontSize: 12, color: Colors.textMuted, fontWeight: '500' },
+  resultsText: { fontSize: 12, fontWeight: '500' },
   orderNote: {
     fontSize: 11,
-    color: Colors.primary,
     fontWeight: '600',
-    backgroundColor: `${Colors.primary}18`,
     paddingHorizontal: 10,
     paddingVertical: 3,
     borderRadius: 10,
+    overflow: 'hidden',
   },
   listContent: { paddingBottom: 30 },
   emptyList: { flex: 1 },
@@ -314,11 +323,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: Colors.background,
     paddingHorizontal: 20,
     paddingVertical: 14,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
     marginTop: 8,
   },
   surahHeaderLeft: { flexDirection: 'row', alignItems: 'center', gap: 14 },
@@ -326,15 +333,14 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: Colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
     ...Shadow.sm,
   },
   surahNumberText: { fontSize: 16, fontWeight: '800', color: '#fff' },
   surahHeaderTitles: { gap: 3 },
-  surahHeaderTitle: { fontSize: 18, fontWeight: '800', color: Colors.text, letterSpacing: 0.2 },
-  surahHeaderSubtitle: { fontSize: 12, color: Colors.textMuted, fontWeight: '500' },
+  surahHeaderTitle: { fontSize: 18, fontWeight: '800', letterSpacing: 0.2 },
+  surahHeaderSubtitle: { fontSize: 12, fontWeight: '500' },
   surahHeaderDecor: { opacity: 0.7 },
 
   // Separators
@@ -345,7 +351,7 @@ const styles = StyleSheet.create({
   ayetCard: { borderRadius: 20, padding: 20, overflow: 'hidden', marginHorizontal: 20, ...Shadow.md },
   ayetCardBadge: { alignSelf: 'flex-start', backgroundColor: 'rgba(255,255,255,0.2)', borderRadius: 20, paddingHorizontal: 12, paddingVertical: 4, marginBottom: 14 },
   ayetCardBadgeText: { fontSize: 11, color: 'rgba(255,255,255,0.9)', fontWeight: '600' },
-  arabicText: { fontSize: 22, color: Colors.goldLight, fontWeight: '600', textAlign: 'right', lineHeight: 36, marginBottom: 14 },
+  arabicText: { fontSize: 22, fontWeight: '600', textAlign: 'right', lineHeight: 36, marginBottom: 14 },
   dividerLine: { height: 1, backgroundColor: 'rgba(255,255,255,0.2)', marginBottom: 14 },
   turkishText: { fontSize: 15, color: '#fff', lineHeight: 24, fontStyle: 'italic', marginBottom: 16 },
   ayetCardFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
@@ -354,6 +360,6 @@ const styles = StyleSheet.create({
   shareBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(255,255,255,0.2)', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 7 },
   shareBtnText: { fontSize: 13, color: '#fff', fontWeight: '600' },
   emptyContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 60, gap: 12 },
-  emptyTitle: { fontSize: 18, fontWeight: '700', color: Colors.text },
-  emptySubtitle: { fontSize: 14, color: Colors.textMuted, textAlign: 'center', lineHeight: 22 },
+  emptyTitle: { fontSize: 18, fontWeight: '700' },
+  emptySubtitle: { fontSize: 14, textAlign: 'center', lineHeight: 22 },
 });

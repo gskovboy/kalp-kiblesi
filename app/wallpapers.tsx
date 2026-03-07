@@ -13,7 +13,8 @@ import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Shadow } from '@/constants/theme';
+import { Shadow } from '@/constants/theme';
+import { useTheme } from '@/contexts/ThemeContext';
 
 const { width } = Dimensions.get('window');
 const ITEM_WIDTH = (width - 48) / 2;
@@ -79,6 +80,7 @@ function WallpaperItem({ item }: { item: Wallpaper }) {
 export default function WallpapersScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { C } = useTheme();
   const [selectedCategory, setSelectedCategory] = useState('Tümü');
 
   const filtered = selectedCategory === 'Tümü'
@@ -86,12 +88,12 @@ export default function WallpapersScreen() {
     : WALLPAPERS.filter((w) => w.category === selectedCategory);
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+    <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom, backgroundColor: C.background }]}>
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
-          <Ionicons name="arrow-back" size={22} color={Colors.text} />
+        <TouchableOpacity style={[styles.backBtn, { backgroundColor: C.card }]} onPress={() => router.back()}>
+          <Ionicons name="arrow-back" size={22} color={C.text} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Duvar Kağıtları</Text>
+        <Text style={[styles.headerTitle, { color: C.text }]}>Duvar Kağıtları</Text>
         <View style={{ width: 40 }} />
       </View>
 
@@ -104,10 +106,18 @@ export default function WallpapersScreen() {
         contentContainerStyle={styles.categoryScroll}
         renderItem={({ item }) => (
           <TouchableOpacity
-            style={[styles.categoryChip, selectedCategory === item && styles.categoryChipActive]}
+            style={[
+              styles.categoryChip,
+              { backgroundColor: C.card, borderColor: C.border },
+              selectedCategory === item && { backgroundColor: C.primary, borderColor: C.primary },
+            ]}
             onPress={() => setSelectedCategory(item)}
           >
-            <Text style={[styles.categoryLabel, selectedCategory === item && styles.categoryLabelActive]}>
+            <Text style={[
+              styles.categoryLabel,
+              { color: C.textLight },
+              selectedCategory === item && styles.categoryLabelActive,
+            ]}>
               {item}
             </Text>
           </TouchableOpacity>
@@ -128,14 +138,13 @@ export default function WallpapersScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
+  container: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 12, paddingBottom: 8 },
-  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: Colors.card, alignItems: 'center', justifyContent: 'center', ...Shadow.sm },
-  headerTitle: { flex: 1, textAlign: 'center', fontSize: 20, fontWeight: '700', color: Colors.text },
+  backBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', ...Shadow.sm },
+  headerTitle: { flex: 1, textAlign: 'center', fontSize: 20, fontWeight: '700' },
   categoryScroll: { paddingHorizontal: 20, paddingVertical: 10, gap: 8 },
-  categoryChip: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, backgroundColor: Colors.card, borderWidth: 1, borderColor: Colors.border },
-  categoryChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
-  categoryLabel: { fontSize: 13, color: Colors.textLight, fontWeight: '500' },
+  categoryChip: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, borderWidth: 1 },
+  categoryLabel: { fontSize: 13, fontWeight: '500' },
   categoryLabelActive: { color: '#fff', fontWeight: '700' },
   grid: { padding: 16, paddingTop: 4 },
   row: { gap: 12, marginBottom: 12 },

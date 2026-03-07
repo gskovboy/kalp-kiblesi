@@ -13,12 +13,14 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Shadow } from '@/constants/theme';
+import { Shadow } from '@/constants/theme';
+import { useTheme } from '@/contexts/ThemeContext';
 import { isSupabaseConfigured } from '@/lib/supabase';
 
 export default function SignupScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { C } = useTheme();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
@@ -61,59 +63,59 @@ export default function SignupScreen() {
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView
-        style={[styles.container, { paddingTop: insets.top }]}
+        style={[styles.container, { paddingTop: insets.top, backgroundColor: C.background }]}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
-          <Ionicons name="arrow-back" size={22} color={Colors.text} />
+        <TouchableOpacity style={[styles.backBtn, { backgroundColor: C.card }]} onPress={() => router.back()}>
+          <Ionicons name="arrow-back" size={22} color={C.text} />
         </TouchableOpacity>
 
         <View style={styles.headerArea}>
-          <Text style={styles.title}>Hesap Oluştur</Text>
-          <Text style={styles.subtitle}>Dua Kardeşliği topluluğuna katılın</Text>
+          <Text style={[styles.title, { color: C.text }]}>Hesap Oluştur</Text>
+          <Text style={[styles.subtitle, { color: C.textMuted }]}>Dua Kardeşliği topluluğuna katılın</Text>
         </View>
 
         <View style={styles.form}>
-          <View style={styles.inputWrapper}>
-            <Ionicons name="person-outline" size={18} color={Colors.textMuted} style={styles.inputIcon} />
+          <View style={[styles.inputWrapper, { backgroundColor: C.card, borderColor: C.border }]}>
+            <Ionicons name="person-outline" size={18} color={C.textMuted} style={styles.inputIcon} />
             <TextInput
-              style={styles.input}
+              style={[styles.input, { color: C.text }]}
               placeholder="Adınız"
               value={name}
               onChangeText={setName}
               autoCapitalize="words"
-              placeholderTextColor={Colors.textMuted}
+              placeholderTextColor={C.textMuted}
             />
           </View>
-          <View style={styles.inputWrapper}>
-            <Ionicons name="mail-outline" size={18} color={Colors.textMuted} style={styles.inputIcon} />
+          <View style={[styles.inputWrapper, { backgroundColor: C.card, borderColor: C.border }]}>
+            <Ionicons name="mail-outline" size={18} color={C.textMuted} style={styles.inputIcon} />
             <TextInput
-              style={styles.input}
+              style={[styles.input, { color: C.text }]}
               placeholder="E-posta adresi"
               value={email}
               onChangeText={setEmail}
               keyboardType="email-address"
               autoCapitalize="none"
-              placeholderTextColor={Colors.textMuted}
+              placeholderTextColor={C.textMuted}
             />
           </View>
-          <View style={styles.inputWrapper}>
-            <Ionicons name="lock-closed-outline" size={18} color={Colors.textMuted} style={styles.inputIcon} />
+          <View style={[styles.inputWrapper, { backgroundColor: C.card, borderColor: C.border }]}>
+            <Ionicons name="lock-closed-outline" size={18} color={C.textMuted} style={styles.inputIcon} />
             <TextInput
-              style={[styles.input, { flex: 1 }]}
+              style={[styles.input, { flex: 1, color: C.text }]}
               placeholder="Şifre (min. 6 karakter)"
               value={password}
               onChangeText={setPassword}
               secureTextEntry={!showPassword}
-              placeholderTextColor={Colors.textMuted}
+              placeholderTextColor={C.textMuted}
             />
             <TouchableOpacity onPress={() => setShowPassword((v) => !v)} style={styles.eyeBtn}>
-              <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={18} color={Colors.textMuted} />
+              <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={18} color={C.textMuted} />
             </TouchableOpacity>
           </View>
           <TouchableOpacity
-            style={[styles.signupBtn, isLoading && styles.signupBtnDisabled]}
+            style={[styles.signupBtn, { backgroundColor: C.primary }, isLoading && { backgroundColor: C.textMuted }]}
             onPress={handleSignup}
             disabled={isLoading}
           >
@@ -122,9 +124,9 @@ export default function SignupScreen() {
         </View>
 
         <View style={styles.footer}>
-          <Text style={styles.footerText}>Zaten hesabınız var mı? </Text>
+          <Text style={[styles.footerText, { color: C.textMuted }]}>Zaten hesabınız var mı? </Text>
           <TouchableOpacity onPress={() => router.push('/(auth)/login')}>
-            <Text style={styles.footerLink}>Giriş Yap</Text>
+            <Text style={[styles.footerLink, { color: C.primary }]}>Giriş Yap</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
@@ -133,21 +135,20 @@ export default function SignupScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
+  container: { flex: 1 },
   scrollContent: { paddingHorizontal: 24, paddingBottom: 40, flexGrow: 1 },
-  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: Colors.card, alignItems: 'center', justifyContent: 'center', ...Shadow.sm, marginTop: 8, marginBottom: 8 },
+  backBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', ...Shadow.sm, marginTop: 8, marginBottom: 8 },
   headerArea: { marginBottom: 32, marginTop: 20 },
-  title: { fontSize: 28, fontWeight: '800', color: Colors.text, marginBottom: 6 },
-  subtitle: { fontSize: 15, color: Colors.textMuted },
+  title: { fontSize: 28, fontWeight: '800', marginBottom: 6 },
+  subtitle: { fontSize: 15 },
   form: { gap: 14 },
-  inputWrapper: { flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.card, borderRadius: 14, paddingHorizontal: 14, borderWidth: 1, borderColor: Colors.border, ...Shadow.sm },
+  inputWrapper: { flexDirection: 'row', alignItems: 'center', borderRadius: 14, paddingHorizontal: 14, borderWidth: 1, ...Shadow.sm },
   inputIcon: { marginRight: 8 },
-  input: { flex: 1, paddingVertical: 14, fontSize: 15, color: Colors.text },
+  input: { flex: 1, paddingVertical: 14, fontSize: 15 },
   eyeBtn: { padding: 4 },
-  signupBtn: { backgroundColor: Colors.primary, borderRadius: 16, paddingVertical: 16, alignItems: 'center', ...Shadow.md, marginTop: 4 },
-  signupBtnDisabled: { backgroundColor: Colors.textMuted },
+  signupBtn: { borderRadius: 16, paddingVertical: 16, alignItems: 'center', ...Shadow.md, marginTop: 4 },
   signupBtnText: { color: '#fff', fontSize: 16, fontWeight: '700' },
   footer: { flexDirection: 'row', justifyContent: 'center', marginTop: 24 },
-  footerText: { fontSize: 14, color: Colors.textMuted },
-  footerLink: { fontSize: 14, color: Colors.primary, fontWeight: '700' },
+  footerText: { fontSize: 14 },
+  footerLink: { fontSize: 14, fontWeight: '700' },
 });

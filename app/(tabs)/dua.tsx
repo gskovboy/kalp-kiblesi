@@ -17,6 +17,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
 import { Shadow } from '@/constants/theme';
 import { useTheme } from '@/contexts/ThemeContext';
 import { isSupabaseConfigured } from '@/lib/supabase';
@@ -395,6 +396,7 @@ export default function DuaScreen() {
   };
 
   const handleAmin = async (postId: string) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setPosts((prev) => prev.map((p) => (p.id === postId ? { ...p, amin_count: p.amin_count + 1 } : p)));
     try {
       await incrementAminCount(postId);

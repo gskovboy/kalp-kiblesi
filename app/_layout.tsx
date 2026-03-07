@@ -9,11 +9,15 @@ function AppStack() {
   return (
     <>
       <StatusBar style={isDark ? 'light' : 'dark'} />
-      <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="index" />
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="(auth)" />
-        <Stack.Screen name="auth/callback" />
+      <Stack screenOptions={{
+        headerShown: false,
+        animation: 'slide_from_right',
+        animationDuration: 250,
+      }}>
+        <Stack.Screen name="index" options={{ animation: 'none' }} />
+        <Stack.Screen name="(tabs)" options={{ animation: 'none' }} />
+        <Stack.Screen name="(auth)" options={{ animation: 'fade' }} />
+        <Stack.Screen name="auth/callback" options={{ animation: 'fade' }} />
         <Stack.Screen name="tools/zikirmatik" />
         <Stack.Screen name="tools/kaza-tracker" />
         <Stack.Screen name="tools/qibla" />
@@ -21,10 +25,10 @@ function AppStack() {
         <Stack.Screen name="tools/ayet-discovery" />
         <Stack.Screen name="tools/cuma-mesajlari" />
         <Stack.Screen name="tools/en-yakin-cami" />
-        <Stack.Screen name="haci-ai" />
+        <Stack.Screen name="haci-ai" options={{ animation: 'slide_from_bottom' }} />
         <Stack.Screen name="wallpapers" />
-        <Stack.Screen name="settings" />
-        <Stack.Screen name="premium" />
+        <Stack.Screen name="settings" options={{ animation: 'slide_from_bottom' }} />
+        <Stack.Screen name="premium" options={{ animation: 'slide_from_bottom' }} />
       </Stack>
     </>
   );

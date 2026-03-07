@@ -13,12 +13,14 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Shadow } from '@/constants/theme';
+import { Shadow } from '@/constants/theme';
+import { useTheme } from '@/contexts/ThemeContext';
 import { isSupabaseConfigured } from '@/lib/supabase';
 
 export default function LoginScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { C } = useTheme();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -50,63 +52,63 @@ export default function LoginScreen() {
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView
-        style={[styles.container, { paddingTop: insets.top }]}
+        style={[styles.container, { paddingTop: insets.top, backgroundColor: C.background }]}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
-          <Ionicons name="arrow-back" size={22} color={Colors.text} />
+        <TouchableOpacity style={[styles.backBtn, { backgroundColor: C.card }]} onPress={() => router.back()}>
+          <Ionicons name="arrow-back" size={22} color={C.text} />
         </TouchableOpacity>
 
         {/* Logo */}
         <View style={styles.logoArea}>
-          <View style={styles.logo}>
+          <View style={[styles.logo, { backgroundColor: C.primary }]}>
             <Text style={styles.logoEmoji}>🌙</Text>
           </View>
-          <Text style={styles.appName}>Islamimate</Text>
-          <Text style={styles.tagline}>{'Dua Kardeşliği\'ne Katılın'}</Text>
+          <Text style={[styles.appName, { color: C.text }]}>Islamimate</Text>
+          <Text style={[styles.tagline, { color: C.textMuted }]}>{'Dua Kardeşliği\'ne Katılın'}</Text>
         </View>
 
         {!isSupabaseConfigured && (
-          <View style={styles.warningBanner}>
-            <Ionicons name="warning-outline" size={18} color={Colors.warning} />
-            <Text style={styles.warningText}>Supabase henüz bağlanmadı. Giriş şu an kullanılamıyor.</Text>
+          <View style={[styles.warningBanner, { backgroundColor: C.amber50, borderColor: C.goldLight }]}>
+            <Ionicons name="warning-outline" size={18} color={C.warning} />
+            <Text style={[styles.warningText, { color: C.goldDark }]}>Supabase henüz bağlanmadı. Giriş şu an kullanılamıyor.</Text>
           </View>
         )}
 
         {/* Form */}
         <View style={styles.form}>
-          <View style={styles.inputWrapper}>
-            <Ionicons name="mail-outline" size={18} color={Colors.textMuted} style={styles.inputIcon} />
+          <View style={[styles.inputWrapper, { backgroundColor: C.card, borderColor: C.border }]}>
+            <Ionicons name="mail-outline" size={18} color={C.textMuted} style={styles.inputIcon} />
             <TextInput
-              style={styles.input}
+              style={[styles.input, { color: C.text }]}
               placeholder="E-posta adresi"
               value={email}
               onChangeText={setEmail}
               keyboardType="email-address"
               autoCapitalize="none"
               autoComplete="email"
-              placeholderTextColor={Colors.textMuted}
+              placeholderTextColor={C.textMuted}
             />
           </View>
-          <View style={styles.inputWrapper}>
-            <Ionicons name="lock-closed-outline" size={18} color={Colors.textMuted} style={styles.inputIcon} />
+          <View style={[styles.inputWrapper, { backgroundColor: C.card, borderColor: C.border }]}>
+            <Ionicons name="lock-closed-outline" size={18} color={C.textMuted} style={styles.inputIcon} />
             <TextInput
-              style={[styles.input, { flex: 1 }]}
+              style={[styles.input, { flex: 1, color: C.text }]}
               placeholder="Şifre"
               value={password}
               onChangeText={setPassword}
               secureTextEntry={!showPassword}
               autoComplete="password"
-              placeholderTextColor={Colors.textMuted}
+              placeholderTextColor={C.textMuted}
             />
             <TouchableOpacity onPress={() => setShowPassword((v) => !v)} style={styles.eyeBtn}>
-              <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={18} color={Colors.textMuted} />
+              <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={18} color={C.textMuted} />
             </TouchableOpacity>
           </View>
 
           <TouchableOpacity
-            style={[styles.loginBtn, isLoading && styles.loginBtnDisabled]}
+            style={[styles.loginBtn, { backgroundColor: C.primary }, isLoading && { backgroundColor: C.textMuted }]}
             onPress={handleLogin}
             disabled={isLoading}
           >
@@ -115,9 +117,9 @@ export default function LoginScreen() {
         </View>
 
         <View style={styles.footer}>
-          <Text style={styles.footerText}>Hesabınız yok mu? </Text>
+          <Text style={[styles.footerText, { color: C.textMuted }]}>Hesabınız yok mu? </Text>
           <TouchableOpacity onPress={() => router.push('/(auth)/signup')}>
-            <Text style={styles.footerLink}>Kayıt Ol</Text>
+            <Text style={[styles.footerLink, { color: C.primary }]}>Kayıt Ol</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
@@ -126,25 +128,24 @@ export default function LoginScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background },
+  container: { flex: 1 },
   scrollContent: { paddingHorizontal: 24, paddingBottom: 40, flexGrow: 1 },
-  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: Colors.card, alignItems: 'center', justifyContent: 'center', ...Shadow.sm, marginTop: 8, marginBottom: 8 },
+  backBtn: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', ...Shadow.sm, marginTop: 8, marginBottom: 8 },
   logoArea: { alignItems: 'center', marginBottom: 32, marginTop: 20 },
-  logo: { width: 80, height: 80, borderRadius: 40, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center', ...Shadow.md, marginBottom: 14 },
+  logo: { width: 80, height: 80, borderRadius: 40, alignItems: 'center', justifyContent: 'center', ...Shadow.md, marginBottom: 14 },
   logoEmoji: { fontSize: 36 },
-  appName: { fontSize: 26, fontWeight: '800', color: Colors.text, marginBottom: 6 },
-  tagline: { fontSize: 15, color: Colors.textMuted },
-  warningBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: Colors.amber50, borderRadius: 12, padding: 14, marginBottom: 20, borderWidth: 1, borderColor: Colors.goldLight },
-  warningText: { flex: 1, fontSize: 13, color: Colors.goldDark, lineHeight: 18 },
+  appName: { fontSize: 26, fontWeight: '800', marginBottom: 6 },
+  tagline: { fontSize: 15 },
+  warningBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 12, padding: 14, marginBottom: 20, borderWidth: 1 },
+  warningText: { flex: 1, fontSize: 13, lineHeight: 18 },
   form: { gap: 14 },
-  inputWrapper: { flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.card, borderRadius: 14, paddingHorizontal: 14, borderWidth: 1, borderColor: Colors.border, ...Shadow.sm },
+  inputWrapper: { flexDirection: 'row', alignItems: 'center', borderRadius: 14, paddingHorizontal: 14, borderWidth: 1, ...Shadow.sm },
   inputIcon: { marginRight: 8 },
-  input: { paddingVertical: 14, fontSize: 15, color: Colors.text },
+  input: { paddingVertical: 14, fontSize: 15 },
   eyeBtn: { padding: 4 },
-  loginBtn: { backgroundColor: Colors.primary, borderRadius: 16, paddingVertical: 16, alignItems: 'center', ...Shadow.md, marginTop: 4 },
-  loginBtnDisabled: { backgroundColor: Colors.textMuted },
+  loginBtn: { borderRadius: 16, paddingVertical: 16, alignItems: 'center', ...Shadow.md, marginTop: 4 },
   loginBtnText: { color: '#fff', fontSize: 16, fontWeight: '700' },
   footer: { flexDirection: 'row', justifyContent: 'center', marginTop: 24 },
-  footerText: { fontSize: 14, color: Colors.textMuted },
-  footerLink: { fontSize: 14, color: Colors.primary, fontWeight: '700' },
+  footerText: { fontSize: 14 },
+  footerLink: { fontSize: 14, fontWeight: '700' },
 });

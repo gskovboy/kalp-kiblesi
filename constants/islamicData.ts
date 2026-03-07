@@ -376,7 +376,7 @@ export const FRIDAY_MESSAGES: FridayMessage[] = [
   },
   {
     id: 4,
-    message: 'Allah sizin dualarınızı kabul etsin. Bu güzel Cuma gününde ailenizi ve sevdiklerinizi aramayi unutmayın.',
+    message: 'Allah sizin dualarınızı kabul etsin. Bu güzel Cuma gününde ailenizi ve sevdiklerinizi aramayı unutmayın.',
     arabicQuote: 'اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ',
     gradient: ['#5C4033', '#8D6E63'],
   },
@@ -384,6 +384,35 @@ export const FRIDAY_MESSAGES: FridayMessage[] = [
     id: 5,
     message: 'Hayırlı Cumalar! Allahu Ekber, tüm günahlara tövbe et ve yeni bir başlangıç yap.',
     gradient: ['#1B6B4A', '#0D3D2A'],
+  },
+  {
+    id: 6,
+    message: 'Rabbim, bu mübarek Cuma gününde kalplerimizi imanla, evlerimizi huzurla doldur. Hayırlı Cumalar!',
+    arabicQuote: 'رَبَّنَا آتِنَا فِي الدُّنْيَا حَسَنَةً',
+    gradient: ['#6B48C8', '#4A3090'],
+  },
+  {
+    id: 7,
+    message: 'Cuma günü yapılan dualar kabul olunur. Sevdiklerinize dua etmeyi unutmayın. Hayırlı Cumalar!',
+    arabicQuote: 'وَاسْتَغْفِرْهُ إِنَّهُ كَانَ تَوَّابًا',
+    gradient: ['#3A7BD5', '#2A5BAA'],
+  },
+  {
+    id: 8,
+    message: 'Peygamber Efendimiz (s.a.v) buyurdu: "Günlerin en hayırlısı Cuma günüdür." Cumanız mübarek olsun!',
+    arabicQuote: 'خَيْرُ يَوْمٍ طَلَعَتْ فِيهِ الشَّمْسُ يَوْمُ الْجُمُعَةِ',
+    gradient: ['#0D3D2A', '#1B6B4A'],
+  },
+  {
+    id: 9,
+    message: 'Cuma namazınızı kılmayı, bol bol salavat getirmeyi ve Kehf suresini okumayı unutmayın. Cumanız hayırlı olsun!',
+    gradient: ['#8B5E3C', '#5C4033'],
+  },
+  {
+    id: 10,
+    message: 'Allah\'ım, bu Cuma gününde bize sabır, şükür ve hidayet nasip eyle. Sevdiklerinize hayırlı Cumalar dileyin!',
+    arabicQuote: 'اللَّهُمَّ اهْدِنَا الصِّرَاطَ الْمُسْتَقِيمَ',
+    gradient: ['#2176AE', '#14567E'],
   },
 ];
 

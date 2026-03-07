@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import {
   View,
   Text,
@@ -7,7 +7,9 @@ import {
   TouchableOpacity,
   RefreshControl,
   Dimensions,
+  Animated,
 } from 'react-native';
+import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -158,9 +160,23 @@ export default function HomeScreen() {
     setRefreshing(false);
   };
 
+  const celebrationAnim = useRef(new Animated.Value(0)).current;
+
   const handleTogglePrayer = async (key: PrayerKey, current: boolean) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     const updated = await togglePrayer(key, !current);
     setDailyRecord(updated);
+    // Trigger celebration animation when all prayers complete
+    const newCount = getCompletedCount(updated);
+    if (newCount === totalPrayers) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      celebrationAnim.setValue(0);
+      Animated.sequence([
+        Animated.spring(celebrationAnim, { toValue: 1, useNativeDriver: true, tension: 80, friction: 6 }),
+        Animated.delay(2000),
+        Animated.timing(celebrationAnim, { toValue: 0, duration: 400, useNativeDriver: true }),
+      ]).start();
+    }
   };
 
   const prayerList = prayerTimes ? getPrayerList(prayerTimes) : [];
@@ -275,11 +291,22 @@ export default function HomeScreen() {
         </View>
 
         {completedCount === totalPrayers && (
-          <View style={[styles.allDoneBanner, { backgroundColor: C.primaryBg }]}>
+          <Animated.View style={[styles.allDoneBanner, { backgroundColor: C.primaryBg }, {
+            transform: [{
+              scale: celebrationAnim.interpolate({
+                inputRange: [0, 1],
+                outputRange: [0.9, 1],
+              }),
+            }],
+            opacity: celebrationAnim.interpolate({
+              inputRange: [0, 0.3, 1],
+              outputRange: [0.5, 1, 1],
+            }),
+          }]}>
             <Text style={[styles.allDoneText, { color: C.primary }]}>
               🎉 Maşallah! Bugünün tüm namazları kılındı
             </Text>
-          </View>
+          </Animated.View>
         )}
       </View>
 
@@ -547,7 +574,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  allDonebanner: {},
   allDoneText: { fontSize: 13, fontWeight: '600', textAlign: 'center' },
   allDoneBanner: {
     margin: 12,
