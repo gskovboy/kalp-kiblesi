@@ -41,6 +41,7 @@ function AppStack() {
         <Stack.Screen name="tools/qibla" />
         <Stack.Screen name="tools/imsakiye" />
         <Stack.Screen name="tools/ayet-discovery" />
+        <Stack.Screen name="tools/surah/[id]" />
         <Stack.Screen name="tools/cuma-mesajlari" />
         <Stack.Screen name="tools/en-yakin-cami" />
         <Stack.Screen name="haci-ai" options={{ animation: 'slide_from_bottom' }} />
