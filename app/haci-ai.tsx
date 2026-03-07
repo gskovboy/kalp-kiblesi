@@ -11,6 +11,7 @@ import {
   Alert,
   ScrollView,
   Animated,
+  Keyboard,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -111,9 +112,19 @@ export default function HaciAIScreen() {
     },
   });
 
+  // Scroll to end when messages change
   useEffect(() => {
     setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 100);
   }, [messages, isLoading]);
+
+  // Scroll to end when keyboard opens so the input stays visible
+  useEffect(() => {
+    const event = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const sub = Keyboard.addListener(event, () => {
+      setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 100);
+    });
+    return () => sub.remove();
+  }, []);
 
   const handleSend = async (text?: string) => {
     const msgText = (text || input).trim();
@@ -184,10 +195,13 @@ export default function HaciAIScreen() {
     );
   };
 
+  // Header height: paddingTop(12) + avatar(42) + paddingBottom(12) + border(1) ≈ 67
+  const HEADER_HEIGHT = 67;
+
   return (
-    <View style={[styles.container, { backgroundColor: C.background, paddingTop: insets.top }]}>
-      {/* Header */}
-      <View style={[styles.header, { backgroundColor: C.card, borderBottomColor: C.border }]}>
+    <View style={[styles.container, { backgroundColor: C.background }]}>
+      {/* Header — outside KAV so offset is calculated correctly */}
+      <View style={[styles.header, { paddingTop: insets.top + 12, backgroundColor: C.card, borderBottomColor: C.border }]}>
         <TouchableOpacity style={[styles.backBtn, { backgroundColor: C.background }]} onPress={() => router.back()}>
           <Ionicons name="arrow-back" size={22} color={C.text} />
         </TouchableOpacity>
@@ -206,13 +220,21 @@ export default function HaciAIScreen() {
         </View>
       </View>
 
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      {/* KAV starts below the header — offset = insets.top + HEADER_HEIGHT */}
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top + HEADER_HEIGHT : 0}
+      >
         <FlatList
           ref={listRef}
           data={messages}
           keyExtractor={(m) => m.id}
           contentContainerStyle={styles.messageList}
           showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
+          automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
           ListFooterComponent={
             <>
               {isLoading && (
@@ -256,7 +278,7 @@ export default function HaciAIScreen() {
         )}
 
         {/* Input Area */}
-        <View style={[styles.inputArea, { paddingBottom: insets.bottom + 8, borderTopColor: C.border, backgroundColor: C.card }]}>
+        <View style={[styles.inputArea, { paddingBottom: Platform.OS === 'ios' ? insets.bottom + 8 : 12, borderTopColor: C.border, backgroundColor: C.card }]}>
           <TouchableOpacity
             style={[styles.chipToggleBtn, { backgroundColor: C.primaryBg }]}
             onPress={() => setShowChips((v) => !v)}
