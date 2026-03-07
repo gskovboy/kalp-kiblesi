@@ -4,6 +4,7 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
+  SectionList,
   FlatList,
   Share,
   TextInput,
@@ -13,7 +14,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Shadow } from '@/constants/theme';
 import { QURAN_VERSES, QuranVerse } from '@/constants/islamicData';
-import Svg, { Circle } from 'react-native-svg';
+import Svg, { Circle, Path } from 'react-native-svg';
 
 
 type Category = 'tumu' | 'sabir' | 'sukur' | 'umut' | 'rahmet' | 'genel';
@@ -42,8 +43,29 @@ const SORTED_VERSES = [...QURAN_VERSES].sort((a, b) => {
   return a.ayah - b.ayah;
 });
 
-function AyetCard({ verse, index }: { verse: QuranVerse; index: number }) {
-  const colors = CARD_COLORS[index % CARD_COLORS.length];
+interface SurahSection {
+  title: string;
+  surahNumber: number;
+  data: QuranVerse[];
+}
+
+function groupVersesBySurah(verses: QuranVerse[]): SurahSection[] {
+  const map = new Map<number, SurahSection>();
+  for (const verse of verses) {
+    if (!map.has(verse.surahNumber)) {
+      map.set(verse.surahNumber, {
+        title: verse.surah,
+        surahNumber: verse.surahNumber,
+        data: [],
+      });
+    }
+    map.get(verse.surahNumber)!.data.push(verse);
+  }
+  return Array.from(map.values()).sort((a, b) => a.surahNumber - b.surahNumber);
+}
+
+function AyetCard({ verse, colorIndex }: { verse: QuranVerse; colorIndex: number }) {
+  const colors = CARD_COLORS[colorIndex % CARD_COLORS.length];
 
   const handleShare = async () => {
     try {
@@ -63,7 +85,7 @@ function AyetCard({ verse, index }: { verse: QuranVerse; index: number }) {
       </Svg>
 
       <View style={styles.ayetCardBadge}>
-        <Text style={styles.ayetCardBadgeText}>{verse.surah} Suresi • {verse.ayah}. Ayet</Text>
+        <Text style={styles.ayetCardBadgeText}>{verse.ayah}. Ayet</Text>
       </View>
       <Text style={styles.arabicText}>{verse.arabic}</Text>
       <View style={styles.dividerLine} />
@@ -80,6 +102,34 @@ function AyetCard({ verse, index }: { verse: QuranVerse; index: number }) {
           <Ionicons name="share-outline" size={18} color="#fff" />
           <Text style={styles.shareBtnText}>Paylaş</Text>
         </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
+
+function SurahHeader({ section, totalVerses }: { section: SurahSection; totalVerses: number }) {
+  return (
+    <View style={styles.surahHeader}>
+      <View style={styles.surahHeaderLeft}>
+        <View style={styles.surahNumberBadge}>
+          <Text style={styles.surahNumberText}>{section.surahNumber}</Text>
+        </View>
+        <View style={styles.surahHeaderTitles}>
+          <Text style={styles.surahHeaderTitle}>{section.title} Suresi</Text>
+          <Text style={styles.surahHeaderSubtitle}>
+            {section.data.length} ayet
+          </Text>
+        </View>
+      </View>
+      <View style={styles.surahHeaderDecor}>
+        <Svg width="32" height="32" viewBox="0 0 32 32">
+          <Path
+            d="M16 2 L18.5 11 L28 11 L20.5 17 L23 26 L16 21 L9 26 L11.5 17 L4 11 L13.5 11 Z"
+            fill={`${Colors.primary}30`}
+            stroke={Colors.primary}
+            strokeWidth="1"
+          />
+        </Svg>
       </View>
     </View>
   );
@@ -105,6 +155,18 @@ export default function AyetDiscoveryScreen() {
       );
     });
   }, [selectedCategory, searchQuery]);
+
+  const sections = useMemo(() => groupVersesBySurah(filteredVerses), [filteredVerses]);
+
+  // Global color index so each card across all sections gets a unique color cycle
+  const cardColorIndexMap = useMemo(() => {
+    const map = new Map<number, number>();
+    let idx = 0;
+    for (const verse of filteredVerses) {
+      map.set(verse.id, idx++);
+    }
+    return map;
+  }, [filteredVerses]);
 
   return (
     <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
@@ -162,18 +224,26 @@ export default function AyetDiscoveryScreen() {
       {/* Results count */}
       <View style={styles.resultsRow}>
         <Text style={styles.resultsText}>
-          {filteredVerses.length} ayet listeleniyor
+          {filteredVerses.length} ayet • {sections.length} sure
         </Text>
         <Text style={styles.orderNote}>Kur&apos;an sırasına göre</Text>
       </View>
 
-      {/* Verse Cards */}
-      <FlatList
-        data={filteredVerses}
-        keyExtractor={(v) => v.id.toString()}
-        contentContainerStyle={[styles.listContent, filteredVerses.length === 0 && styles.emptyList]}
+      {/* Sectioned Verse List */}
+      <SectionList
+        sections={sections}
+        keyExtractor={(item) => item.id.toString()}
+        contentContainerStyle={[styles.listContent, sections.length === 0 && styles.emptyList]}
         showsVerticalScrollIndicator={false}
-        renderItem={({ item, index }) => <AyetCard verse={item} index={index} />}
+        stickySectionHeadersEnabled={true}
+        renderSectionHeader={({ section }) => (
+          <SurahHeader section={section} totalVerses={section.data.length} />
+        )}
+        renderItem={({ item }) => (
+          <AyetCard verse={item} colorIndex={cardColorIndexMap.get(item.id) ?? 0} />
+        )}
+        SectionSeparatorComponent={() => <View style={styles.sectionSeparator} />}
+        ItemSeparatorComponent={() => <View style={styles.itemSeparator} />}
         ListEmptyComponent={
           <View style={styles.emptyContainer}>
             <Ionicons name="search-outline" size={48} color={Colors.textMuted} />
@@ -236,9 +306,43 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     borderRadius: 10,
   },
-  listContent: { padding: 20, gap: 16, paddingBottom: 30 },
+  listContent: { paddingBottom: 30 },
   emptyList: { flex: 1 },
-  ayetCard: { borderRadius: 24, padding: 22, overflow: 'hidden', ...Shadow.md },
+
+  // Surah Section Header
+  surahHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: Colors.background,
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+    marginTop: 8,
+  },
+  surahHeaderLeft: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  surahNumberBadge: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: Colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...Shadow.sm,
+  },
+  surahNumberText: { fontSize: 16, fontWeight: '800', color: '#fff' },
+  surahHeaderTitles: { gap: 3 },
+  surahHeaderTitle: { fontSize: 18, fontWeight: '800', color: Colors.text, letterSpacing: 0.2 },
+  surahHeaderSubtitle: { fontSize: 12, color: Colors.textMuted, fontWeight: '500' },
+  surahHeaderDecor: { opacity: 0.7 },
+
+  // Separators
+  sectionSeparator: { height: 0 },
+  itemSeparator: { height: 12 },
+
+  // Verse Cards
+  ayetCard: { borderRadius: 20, padding: 20, overflow: 'hidden', marginHorizontal: 20, ...Shadow.md },
   ayetCardBadge: { alignSelf: 'flex-start', backgroundColor: 'rgba(255,255,255,0.2)', borderRadius: 20, paddingHorizontal: 12, paddingVertical: 4, marginBottom: 14 },
   ayetCardBadgeText: { fontSize: 11, color: 'rgba(255,255,255,0.9)', fontWeight: '600' },
   arabicText: { fontSize: 22, color: Colors.goldLight, fontWeight: '600', textAlign: 'right', lineHeight: 36, marginBottom: 14 },
