@@ -17,6 +17,7 @@ import * as Haptics from 'expo-haptics';
 import { Shadow } from '@/constants/theme';
 import { useTheme } from '@/contexts/ThemeContext';
 import { ZIKIR_PHRASES } from '@/constants/islamicData';
+import { incrementZikirTotal } from '@/lib/spiritualStats';
 import Svg, { Circle } from 'react-native-svg';
 
 const PRESET_GOALS = [33, 99, 100, 1000];
@@ -55,6 +56,7 @@ export default function ZikirmatikScreen() {
     if (hapticEnabled) {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     }
+    incrementZikirTotal(1);
     setCount((prev) => {
       const next = prev + 1;
       if (next >= goal) {

@@ -32,6 +32,7 @@ import {
   createDuaComment,
   DuaComment,
 } from '@/lib/duaFeed';
+import { incrementAminTotal } from '@/lib/spiritualStats';
 
 const DUA_CATEGORIES = [
   { key: 'genel', label: 'Genel', icon: '🤲', color: '#1B6B4A' },
@@ -397,6 +398,7 @@ export default function DuaScreen() {
 
   const handleAmin = async (postId: string) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    incrementAminTotal();
     setPosts((prev) => prev.map((p) => (p.id === postId ? { ...p, amin_count: p.amin_count + 1 } : p)));
     try {
       await incrementAminCount(postId);

@@ -1,287 +1,1265 @@
-import React from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   View,
   Text,
   ScrollView,
   StyleSheet,
   TouchableOpacity,
+  Modal,
+  TextInput,
+  Switch,
+  Animated,
+  KeyboardAvoidingView,
+  Platform,
+  Dimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Haptics from 'expo-haptics';
+import { adapty } from 'react-native-adapty';
 import { Shadow } from '@/constants/theme';
-import { useTheme } from '@/contexts/ThemeContext';
+import { useTheme, ThemeName } from '@/contexts/ThemeContext';
+import { getZikirTotal, getAminTotal } from '@/lib/spiritualStats';
 
+const PROFILE_KEY = '@islamimate_profile';
+const SETTINGS_KEY = '@islamimate_settings';
+const { width: SCREEN_WIDTH } = Dimensions.get('window');
+
+interface UserProfile {
+  firstName: string;
+  lastName: string;
+  email: string;
+}
+
+const DEFAULT_PROFILE: UserProfile = {
+  firstName: '',
+  lastName: '',
+  email: '',
+};
+
+const CITIES = [
+  'İstanbul', 'Ankara', 'İzmir', 'Bursa', 'Antalya',
+  'Adana', 'Konya', 'Gaziantep', 'Kayseri', 'Trabzon',
+];
+
+const COMPARISON_FEATURES = [
+  { label: 'Temel Araçlar', free: true, premium: true },
+  { label: 'Reklamsız Deneyim', free: false, premium: true },
+  { label: 'Tüm Temalar', free: false, premium: true },
+  { label: 'Sınırsız Hacı AI', free: false, premium: true },
+  { label: 'Cuma Mesajları', free: false, premium: true },
+  { label: 'Gelişmiş Cami Bulucu', free: false, premium: true },
+];
+
+// ───────────────────────────────────────────────────────
+// Animated Stat Badge Component
+// ───────────────────────────────────────────────────────
+function StatBadge({
+  icon,
+  label,
+  count,
+  accentColor,
+  bgColor,
+  textColor,
+}: {
+  icon: string;
+  label: string;
+  count: number;
+  accentColor: string;
+  bgColor: string;
+  textColor: string;
+}) {
+  const scaleAnim = useRef(new Animated.Value(1)).current;
+
+  const handlePress = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    scaleAnim.setValue(1);
+    Animated.sequence([
+      Animated.timing(scaleAnim, {
+        toValue: 1.18,
+        duration: 150,
+        useNativeDriver: true,
+      }),
+      Animated.spring(scaleAnim, {
+        toValue: 1,
+        friction: 3,
+        tension: 120,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  };
+
+  return (
+    <TouchableOpacity activeOpacity={0.8} onPress={handlePress} style={{ flex: 1 }}>
+      <Animated.View
+        style={[
+          styles.statBadge,
+          { backgroundColor: bgColor, transform: [{ scale: scaleAnim }] },
+        ]}
+      >
+        <Text style={styles.statBadgeIcon}>{icon}</Text>
+        <Text style={[styles.statBadgeCount, { color: accentColor }]}>
+          {count.toLocaleString('tr-TR')}
+        </Text>
+        <Text style={[styles.statBadgeLabel, { color: textColor }]}>{label}</Text>
+      </Animated.View>
+    </TouchableOpacity>
+  );
+}
+
+// ───────────────────────────────────────────────────────
+// Avatar Frame Component with Islamic Motifs
+// ───────────────────────────────────────────────────────
+function AvatarFrame({
+  letter,
+  primaryColor,
+  goldColor,
+  isDark,
+}: {
+  letter: string;
+  primaryColor: string;
+  goldColor: string;
+  isDark: boolean;
+}) {
+  const avatarBg = isDark ? '#1A1F2E' : primaryColor;
+  const letterColor = isDark ? goldColor : '#FFFFFF';
+
+  // Decorative dots at 8 positions around the frame
+  const dots = [0, 45, 90, 135, 180, 225, 270, 315];
+  const outerRadius = 55;
+
+  return (
+    <View style={styles.avatarFrameContainer}>
+      {/* Outer decorative ring */}
+      <View
+        style={[
+          styles.avatarOuterRing,
+          { borderColor: primaryColor + '35' },
+        ]}
+      />
+      {/* Gold middle ring */}
+      <View style={[styles.avatarMiddleRing, { borderColor: goldColor }]}>
+        {/* Inner avatar */}
+        <View style={[styles.avatarInner, { backgroundColor: avatarBg }]}>
+          <Text style={[styles.avatarLetter, { color: letterColor }]}>
+            {letter}
+          </Text>
+        </View>
+      </View>
+      {/* Decorative accent dots */}
+      {dots.map((angle) => {
+        const rad = (angle * Math.PI) / 180;
+        const x = outerRadius + Math.cos(rad) * 52 - 4;
+        const y = outerRadius + Math.sin(rad) * 52 - 4;
+        const isCardinal = angle % 90 === 0;
+        return (
+          <View
+            key={angle}
+            style={[
+              styles.avatarDot,
+              {
+                backgroundColor: isCardinal ? goldColor : goldColor + '60',
+                width: isCardinal ? 8 : 5,
+                height: isCardinal ? 8 : 5,
+                borderRadius: isCardinal ? 4 : 2.5,
+                left: x + (isCardinal ? 0 : 1.5),
+                top: y + (isCardinal ? 0 : 1.5),
+              },
+            ]}
+          />
+        );
+      })}
+    </View>
+  );
+}
+
+// ───────────────────────────────────────────────────────
+// Membership Comparison Card with Shimmer
+// ───────────────────────────────────────────────────────
+function MembershipCard({
+  isPremium,
+  C,
+  onUpgrade,
+}: {
+  isPremium: boolean;
+  C: ReturnType<typeof useTheme>['C'];
+  onUpgrade: () => void;
+}) {
+  const shimmerAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const animation = Animated.loop(
+      Animated.timing(shimmerAnim, {
+        toValue: 1,
+        duration: 2500,
+        useNativeDriver: true,
+      })
+    );
+    animation.start();
+    return () => animation.stop();
+  }, [shimmerAnim]);
+
+  const shimmerTranslateX = shimmerAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [-SCREEN_WIDTH, SCREEN_WIDTH],
+  });
+
+  return (
+    <View style={[styles.membershipCard, { backgroundColor: C.card, borderColor: C.border }]}>
+      {/* Header */}
+      <View style={[styles.membershipHeader, { backgroundColor: isPremium ? C.gold + '15' : C.primaryBg }]}>
+        <Text style={styles.membershipHeaderIcon}>{isPremium ? '✨' : '⭐'}</Text>
+        <Text style={[styles.membershipHeaderTitle, { color: isPremium ? C.goldDark : C.primary }]}>
+          {isPremium ? 'Ayrıcalıklarınız' : 'Neden Premium?'}
+        </Text>
+      </View>
+
+      {/* Table Header */}
+      <View style={[styles.tableHeaderRow, { borderBottomColor: C.divider }]}>
+        <Text style={[styles.tableHeaderLabel, { color: C.textMuted, flex: 1.5 }]}>Özellik</Text>
+        <Text style={[styles.tableHeaderLabel, { color: C.textMuted, flex: 1, textAlign: 'center' }]}>
+          Ücretsiz
+        </Text>
+        <View style={{ flex: 1, alignItems: 'center', overflow: 'hidden', position: 'relative' }}>
+          <Text style={[styles.tableHeaderLabel, { color: C.gold, fontWeight: '800' }]}>
+            Premium
+          </Text>
+          {/* Shimmer overlay on Premium column header */}
+          <Animated.View
+            style={[
+              styles.shimmerOverlay,
+              { transform: [{ translateX: shimmerTranslateX }] },
+            ]}
+          >
+            <View style={[styles.shimmerStreak, { backgroundColor: C.gold + '20' }]} />
+          </Animated.View>
+        </View>
+      </View>
+
+      {/* Table Rows */}
+      {COMPARISON_FEATURES.map((feature, idx) => (
+        <View
+          key={feature.label}
+          style={[
+            styles.tableRow,
+            idx < COMPARISON_FEATURES.length - 1 && { borderBottomWidth: 1, borderBottomColor: C.divider },
+          ]}
+        >
+          <Text style={[styles.tableFeatureLabel, { color: C.text, flex: 1.5 }]}>
+            {feature.label}
+          </Text>
+          <View style={{ flex: 1, alignItems: 'center' }}>
+            <Ionicons
+              name={feature.free ? 'checkmark-circle' : 'close-circle'}
+              size={20}
+              color={feature.free ? C.success : C.textMuted + '60'}
+            />
+          </View>
+          <View style={{ flex: 1, alignItems: 'center', position: 'relative', overflow: 'hidden' }}>
+            <Ionicons
+              name={feature.premium ? 'checkmark-circle' : 'close-circle'}
+              size={20}
+              color={feature.premium ? C.gold : C.textMuted + '60'}
+            />
+            {/* Shimmer on premium column */}
+            <Animated.View
+              style={[
+                styles.shimmerOverlay,
+                { transform: [{ translateX: shimmerTranslateX }] },
+              ]}
+            >
+              <View style={[styles.shimmerStreak, { backgroundColor: C.gold + '10' }]} />
+            </Animated.View>
+          </View>
+        </View>
+      ))}
+
+      {/* CTA */}
+      {!isPremium && (
+        <TouchableOpacity
+          style={[styles.membershipCTA, { backgroundColor: C.gold }]}
+          onPress={onUpgrade}
+          activeOpacity={0.85}
+        >
+          <Ionicons name="sparkles" size={18} color="#fff" style={{ marginRight: 6 }} />
+          <Text style={styles.membershipCTAText}>Premium&apos;a Geç</Text>
+        </TouchableOpacity>
+      )}
+      {isPremium && (
+        <View style={[styles.premiumActiveBar, { backgroundColor: C.gold + '15' }]}>
+          <Ionicons name="shield-checkmark" size={16} color={C.gold} />
+          <Text style={[styles.premiumActiveText, { color: C.goldDark }]}>
+            Tüm özelliklere erişiminiz var
+          </Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
+// ───────────────────────────────────────────────────────
+// Success Toast Component
+// ───────────────────────────────────────────────────────
+function SuccessToast({
+  visible,
+  opacity,
+  scale,
+  primaryColor,
+}: {
+  visible: boolean;
+  opacity: Animated.Value;
+  scale: Animated.Value;
+  primaryColor: string;
+}) {
+  if (!visible) return null;
+  return (
+    <Animated.View
+      style={[
+        styles.successToast,
+        {
+          opacity,
+          transform: [{ scale }],
+          backgroundColor: primaryColor,
+        },
+      ]}
+    >
+      <Ionicons name="checkmark-circle" size={22} color="#fff" />
+      <Text style={styles.successToastText}>Başarıyla Güncellendi!</Text>
+    </Animated.View>
+  );
+}
+
+// ───────────────────────────────────────────────────────
+// Edit Profile Modal
+// ───────────────────────────────────────────────────────
+function EditProfileModal({
+  visible,
+  onClose,
+  profile,
+  onSave,
+  locationMode,
+  city,
+  onLocationModeChange,
+  onCityChange,
+  C,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  profile: UserProfile;
+  onSave: (profile: UserProfile) => void;
+  locationMode: 'manual' | 'automatic';
+  city: string;
+  onLocationModeChange: (mode: 'manual' | 'automatic') => void;
+  onCityChange: (city: string) => void;
+  C: ReturnType<typeof useTheme>['C'];
+}) {
+  const insets = useSafeAreaInsets();
+  const [firstName, setFirstName] = useState(profile.firstName);
+  const [lastName, setLastName] = useState(profile.lastName);
+  const [email, setEmail] = useState(profile.email);
+  const [locMode, setLocMode] = useState(locationMode);
+  const [selectedCity, setSelectedCity] = useState(city);
+
+  useEffect(() => {
+    if (visible) {
+      setFirstName(profile.firstName);
+      setLastName(profile.lastName);
+      setEmail(profile.email);
+      setLocMode(locationMode);
+      setSelectedCity(city);
+    }
+  }, [visible, profile, locationMode, city]);
+
+  const handleSave = () => {
+    onSave({ firstName: firstName.trim(), lastName: lastName.trim(), email: email.trim() });
+    onLocationModeChange(locMode);
+    onCityChange(selectedCity);
+  };
+
+  return (
+    <Modal
+      visible={visible}
+      animationType="slide"
+      presentationStyle="pageSheet"
+      onRequestClose={onClose}
+    >
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <View style={[styles.modalContainer, { backgroundColor: C.background }]}>
+          {/* Modal Header */}
+          <View style={[styles.modalHeader, { borderBottomColor: C.border }]}>
+            <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+              <Ionicons name="close" size={24} color={C.text} />
+            </TouchableOpacity>
+            <Text style={[styles.modalTitle, { color: C.text }]}>Profili Düzenle</Text>
+            <TouchableOpacity
+              style={[styles.modalSaveBtn, { backgroundColor: C.primary }]}
+              onPress={handleSave}
+            >
+              <Text style={styles.modalSaveBtnText}>Kaydet</Text>
+            </TouchableOpacity>
+          </View>
+
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={[styles.modalScrollContent, { paddingBottom: insets.bottom + 24 }]}
+          >
+            {/* Avatar Preview */}
+            <View style={styles.modalAvatarPreview}>
+              <View style={[styles.modalAvatarCircle, { backgroundColor: C.primary }]}>
+                <Text style={styles.modalAvatarLetter}>
+                  {firstName ? firstName[0].toUpperCase() : '🌙'}
+                </Text>
+              </View>
+              <Text style={[styles.modalAvatarHint, { color: C.textMuted }]}>
+                İlk harfiniz avatar olarak gösterilir
+              </Text>
+            </View>
+
+            {/* Personal Info Section */}
+            <Text style={[styles.modalSectionTitle, { color: C.textMuted }]}>KİŞİSEL BİLGİLER</Text>
+            <View style={[styles.modalInputCard, { backgroundColor: C.card, borderColor: C.border }]}>
+              <View style={styles.modalInputGroup}>
+                <Text style={[styles.modalInputLabel, { color: C.textLight }]}>Ad</Text>
+                <TextInput
+                  style={[styles.modalInput, { color: C.text, borderColor: C.divider }]}
+                  value={firstName}
+                  onChangeText={setFirstName}
+                  placeholder="Adınız"
+                  placeholderTextColor={C.textMuted}
+                  autoCapitalize="words"
+                />
+              </View>
+              <View style={[styles.modalDivider, { backgroundColor: C.divider }]} />
+              <View style={styles.modalInputGroup}>
+                <Text style={[styles.modalInputLabel, { color: C.textLight }]}>Soyad</Text>
+                <TextInput
+                  style={[styles.modalInput, { color: C.text, borderColor: C.divider }]}
+                  value={lastName}
+                  onChangeText={setLastName}
+                  placeholder="Soyadınız"
+                  placeholderTextColor={C.textMuted}
+                  autoCapitalize="words"
+                />
+              </View>
+              <View style={[styles.modalDivider, { backgroundColor: C.divider }]} />
+              <View style={styles.modalInputGroup}>
+                <Text style={[styles.modalInputLabel, { color: C.textLight }]}>E-posta</Text>
+                <TextInput
+                  style={[styles.modalInput, { color: C.text, borderColor: C.divider }]}
+                  value={email}
+                  onChangeText={setEmail}
+                  placeholder="ornek@email.com"
+                  placeholderTextColor={C.textMuted}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                />
+              </View>
+            </View>
+
+            {/* Location Section */}
+            <Text style={[styles.modalSectionTitle, { color: C.textMuted }]}>KONUM TERCİHLERİ</Text>
+            <View style={[styles.modalInputCard, { backgroundColor: C.card, borderColor: C.border }]}>
+              <View style={styles.modalLocationRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.modalInputLabel, { color: C.text, fontWeight: '600' }]}>
+                    Otomatik Konum
+                  </Text>
+                  <Text style={[styles.modalLocationHint, { color: C.textMuted }]}>
+                    GPS ile konumunuzu otomatik belirleyin
+                  </Text>
+                </View>
+                <Switch
+                  value={locMode === 'automatic'}
+                  onValueChange={(v) => setLocMode(v ? 'automatic' : 'manual')}
+                  trackColor={{ false: C.border, true: C.primary }}
+                  thumbColor="#fff"
+                />
+              </View>
+              {locMode === 'manual' && (
+                <>
+                  <View style={[styles.modalDivider, { backgroundColor: C.divider }]} />
+                  <View style={styles.modalCitySection}>
+                    <Text style={[styles.modalInputLabel, { color: C.textLight, marginBottom: 10 }]}>
+                      Şehir Seçin
+                    </Text>
+                    <View style={styles.modalCityGrid}>
+                      {CITIES.map((c) => (
+                        <TouchableOpacity
+                          key={c}
+                          style={[
+                            styles.modalCityChip,
+                            { backgroundColor: C.background, borderColor: C.border },
+                            selectedCity === c && { backgroundColor: C.primary, borderColor: C.primary },
+                          ]}
+                          onPress={() => setSelectedCity(c)}
+                        >
+                          <Text
+                            style={[
+                              styles.modalCityChipText,
+                              { color: C.textLight },
+                              selectedCity === c && { color: '#fff', fontWeight: '700' },
+                            ]}
+                          >
+                            {c}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  </View>
+                </>
+              )}
+            </View>
+
+            {/* Info Note */}
+            <View style={[styles.modalInfoNote, { backgroundColor: C.primaryBg, borderColor: C.primary + '30' }]}>
+              <Ionicons name="information-circle-outline" size={16} color={C.primary} />
+              <Text style={[styles.modalInfoNoteText, { color: C.primary }]}>
+                Bilgileriniz yalnızca cihazınızda saklanır ve paylaşılmaz.
+              </Text>
+            </View>
+          </ScrollView>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+// ───────────────────────────────────────────────────────
+// Main Profile Screen
+// ───────────────────────────────────────────────────────
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { C } = useTheme();
+  const { C, themeName, isDark } = useTheme();
 
-  const today = new Date();
-  const dayNames = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
-  const monthNames = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
-  const dateStr = `${dayNames[today.getDay()]}, ${today.getDate()} ${monthNames[today.getMonth()]} ${today.getFullYear()}`;
+  const [profile, setProfile] = useState<UserProfile>(DEFAULT_PROFILE);
+  const [zikirTotal, setZikirTotal] = useState(0);
+  const [aminTotal, setAminTotal] = useState(0);
+  const [isPremium, setIsPremium] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [showSuccessToast, setShowSuccessToast] = useState(false);
+  const [locationMode, setLocationMode] = useState<'manual' | 'automatic'>('manual');
+  const [city, setCity] = useState('İstanbul');
 
-  const menuGroups = [
+  const successOpacity = useRef(new Animated.Value(0)).current;
+  const successScale = useRef(new Animated.Value(0.5)).current;
+
+  // Load profile data and check premium status
+  useEffect(() => {
+    loadProfile();
+    loadSettings();
+    checkPremiumStatus();
+  }, []);
+
+  const checkPremiumStatus = async () => {
+    try {
+      const adaptProfile = await adapty.getProfile();
+      const access = adaptProfile?.accessLevels?.premium;
+      if (access?.isActive) {
+        setIsPremium(true);
+      }
+    } catch {
+      // Adapty not available or not configured - default to free
+    }
+  };
+
+  // Refresh stats when screen comes into focus
+  useFocusEffect(
+    useCallback(() => {
+      loadStats();
+    }, [])
+  );
+
+  const loadProfile = async () => {
+    try {
+      const val = await AsyncStorage.getItem(PROFILE_KEY);
+      if (val) {
+        const saved = JSON.parse(val);
+        setProfile({ ...DEFAULT_PROFILE, ...saved });
+      }
+    } catch {
+      // Use defaults
+    }
+  };
+
+  const loadSettings = async () => {
+    try {
+      const val = await AsyncStorage.getItem(SETTINGS_KEY);
+      if (val) {
+        const saved = JSON.parse(val);
+        setLocationMode(saved.autoLocation ? 'automatic' : 'manual');
+        setCity(saved.city || 'İstanbul');
+      }
+    } catch {
+      // Use defaults
+    }
+  };
+
+  const loadStats = async () => {
+    const [zikir, amin] = await Promise.all([getZikirTotal(), getAminTotal()]);
+    setZikirTotal(zikir);
+    setAminTotal(amin);
+  };
+
+  const handleSaveProfile = async (updatedProfile: UserProfile) => {
+    try {
+      await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(updatedProfile));
+      setProfile(updatedProfile);
+      setShowEditModal(false);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      triggerSuccessToast();
+    } catch {
+      // Handle error silently
+    }
+  };
+
+  const handleLocationModeChange = async (mode: 'manual' | 'automatic') => {
+    setLocationMode(mode);
+    try {
+      const val = await AsyncStorage.getItem(SETTINGS_KEY);
+      const current = val ? JSON.parse(val) : {};
+      await AsyncStorage.setItem(
+        SETTINGS_KEY,
+        JSON.stringify({ ...current, autoLocation: mode === 'automatic' })
+      );
+    } catch {
+      // Handle silently
+    }
+  };
+
+  const handleCityChange = async (newCity: string) => {
+    setCity(newCity);
+    try {
+      const val = await AsyncStorage.getItem(SETTINGS_KEY);
+      const current = val ? JSON.parse(val) : {};
+      await AsyncStorage.setItem(
+        SETTINGS_KEY,
+        JSON.stringify({ ...current, city: newCity })
+      );
+    } catch {
+      // Handle silently
+    }
+  };
+
+  const triggerSuccessToast = () => {
+    setShowSuccessToast(true);
+    successOpacity.setValue(0);
+    successScale.setValue(0.5);
+    Animated.parallel([
+      Animated.spring(successScale, {
+        toValue: 1,
+        friction: 5,
+        useNativeDriver: true,
+      }),
+      Animated.timing(successOpacity, {
+        toValue: 1,
+        duration: 200,
+        useNativeDriver: true,
+      }),
+    ]).start(() => {
+      setTimeout(() => {
+        Animated.timing(successOpacity, {
+          toValue: 0,
+          duration: 400,
+          useNativeDriver: true,
+        }).start(() => {
+          setShowSuccessToast(false);
+        });
+      }, 1500);
+    });
+  };
+
+  const displayName = profile.firstName
+    ? `${profile.firstName}${profile.lastName ? ' ' + profile.lastName : ''}`
+    : 'Kullanıcı';
+  const avatarLetter = profile.firstName ? profile.firstName[0].toUpperCase() : '☪';
+  const membershipLabel = isPremium ? 'Premium Yolcu' : 'Zümrüt Üye';
+  const membershipIcon = isPremium ? 'star' : 'leaf';
+  const membershipColor = isPremium ? C.gold : C.primary;
+
+  // Theme-specific frame accent
+  const frameAccent = getFrameAccent(themeName);
+
+  const quickLinks = [
     {
-      title: 'Özellikler',
-      items: [
-        {
-          id: 'haci',
-          icon: 'sparkles-outline' as keyof typeof Ionicons.glyphMap,
-          label: 'Hacı AI',
-          subtitle: 'İslami yapay zeka asistanı',
-          route: '/haci-ai',
-          iconBg: C.goldBg,
-          iconColor: C.gold,
-          badge: 'YENİ',
-        },
-        {
-          id: 'premium',
-          icon: 'star-outline' as keyof typeof Ionicons.glyphMap,
-          label: "Premium'a Geç",
-          subtitle: 'Özel temalar, sınırsız AI',
-          route: '/premium',
-          iconBg: C.gold + '20',
-          iconColor: C.gold,
-          badge: 'PRO',
-        },
-        {
-          id: 'wallpapers',
-          icon: 'image-outline' as keyof typeof Ionicons.glyphMap,
-          label: 'Duvar Kağıtları',
-          subtitle: 'İslami wallpaperlar ve temalar',
-          route: '/wallpapers',
-          iconBg: '#F0EBFB',
-          iconColor: '#6B48C8',
-        },
-        {
-          id: 'imsakiye',
-          icon: 'calendar-outline' as keyof typeof Ionicons.glyphMap,
-          label: 'İmsakiye',
-          subtitle: 'Namaz vakitleri',
-          route: '/tools/imsakiye',
-          iconBg: '#FEF0E6',
-          iconColor: '#E07B39',
-        },
-      ],
+      id: 'settings',
+      icon: 'settings-outline' as keyof typeof Ionicons.glyphMap,
+      label: 'Ayarlar',
+      route: '/settings',
+      bg: C.card,
+      color: C.textLight,
     },
     {
-      title: 'Takip',
-      items: [
-        {
-          id: 'kaza',
-          icon: 'checkmark-done-outline' as keyof typeof Ionicons.glyphMap,
-          label: 'Kaza Takibi',
-          subtitle: 'Kaza namazı kaydı',
-          route: '/tools/kaza-tracker',
-          iconBg: '#EEF3FB',
-          iconColor: '#3A7BD5',
-        },
-        {
-          id: 'zikir',
-          icon: 'radio-button-on' as keyof typeof Ionicons.glyphMap,
-          label: 'Zikirmatik',
-          subtitle: 'Tesbih sayacı',
-          route: '/tools/zikirmatik',
-          iconBg: C.green50,
-          iconColor: C.primary,
-        },
-      ],
+      id: 'zikirmatik',
+      icon: 'radio-button-on' as keyof typeof Ionicons.glyphMap,
+      label: 'Zikirmatik',
+      route: '/tools/zikirmatik',
+      bg: C.green50,
+      color: C.primary,
     },
     {
-      title: 'Uygulama',
-      items: [
-        {
-          id: 'settings',
-          icon: 'settings-outline' as keyof typeof Ionicons.glyphMap,
-          label: 'Ayarlar',
-          subtitle: 'Bildirimler, konum, tema',
-          route: '/settings',
-          iconBg: C.background,
-          iconColor: C.textLight,
-        },
-      ],
+      id: 'premium',
+      icon: 'star' as keyof typeof Ionicons.glyphMap,
+      label: "Premium'a Geç",
+      route: '/premium',
+      bg: C.goldBg,
+      color: C.gold,
     },
   ];
 
   return (
     <View style={[styles.container, { backgroundColor: C.background, paddingTop: insets.top }]}>
-      <ScrollView showsVerticalScrollIndicator={false}>
-        {/* Profile Header */}
+      {/* Success Toast */}
+      <SuccessToast
+        visible={showSuccessToast}
+        opacity={successOpacity}
+        scale={successScale}
+        primaryColor={C.primary}
+      />
+
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 30 }}>
+        {/* ── Profile Header ── */}
         <View style={styles.profileHeader}>
-          <View style={styles.avatarContainer}>
-            <View style={[styles.avatar, { backgroundColor: C.primary }]}>
-              <Text style={styles.avatarEmoji}>🌙</Text>
-            </View>
-          </View>
-          <Text style={[styles.welcomeText, { color: C.text }]}>Hoş Geldiniz</Text>
-          <Text style={[styles.dateText, { color: C.textMuted }]}>{dateStr}</Text>
-        </View>
+          <AvatarFrame
+            letter={avatarLetter}
+            primaryColor={C.primary}
+            goldColor={C.gold}
+            isDark={isDark}
+          />
 
-        {/* Premium Banner */}
-        <TouchableOpacity
-          style={[styles.premiumBanner, { backgroundColor: C.goldBg, borderColor: C.gold }]}
-          onPress={() => router.push('/premium')}
-          activeOpacity={0.85}
-        >
-          <Text style={styles.premiumStarEmoji}>✨</Text>
-          <View style={styles.premiumBannerText}>
-            <Text style={[styles.premiumBannerTitle, { color: C.goldDark }]}>Premium&apos;a Geç</Text>
-            <Text style={[styles.premiumBannerSub, { color: C.textMuted }]}>Özel temalar, sınırsız Hacı AI ve daha fazlası</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color={C.gold} />
-        </TouchableOpacity>
+          <Text style={[styles.displayName, { color: C.text }]}>{displayName}</Text>
 
-        {/* Stats Row */}
-        <View style={[styles.statsRow, { marginHorizontal: 20 }]}>
-          <TouchableOpacity style={[styles.statCard, { backgroundColor: C.card, borderColor: C.border }]} onPress={() => router.push('/tools/kaza-tracker')}>
-            <Ionicons name="checkmark-circle" size={24} color={C.primary} />
-            <Text style={[styles.statLabel, { color: C.textLight }]}>Kaza Takibi</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={[styles.statCard, { backgroundColor: C.card, borderColor: C.border }]} onPress={() => router.push('/tools/zikirmatik')}>
-            <Ionicons name="radio-button-on" size={24} color={C.gold} />
-            <Text style={[styles.statLabel, { color: C.textLight }]}>Zikirmatik</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={[styles.statCard, { backgroundColor: C.card, borderColor: C.border }]} onPress={() => router.push('/tools/imsakiye')}>
-            <Ionicons name="time" size={24} color="#3A7BD5" />
-            <Text style={[styles.statLabel, { color: C.textLight }]}>Vakitler</Text>
+          {/* Membership Badge */}
+          <View style={[styles.membershipBadge, { backgroundColor: membershipColor + '18' }]}>
+            <Ionicons name={membershipIcon as keyof typeof Ionicons.glyphMap} size={14} color={membershipColor} />
+            <Text style={[styles.membershipBadgeText, { color: membershipColor }]}>
+              {membershipLabel}
+            </Text>
+          </View>
+
+          {/* Edit Profile Button */}
+          <TouchableOpacity
+            style={[styles.editProfileBtn, { borderColor: C.border, backgroundColor: C.card }]}
+            onPress={() => setShowEditModal(true)}
+            activeOpacity={0.75}
+          >
+            <Ionicons name="pencil-outline" size={16} color={C.primary} />
+            <Text style={[styles.editProfileBtnText, { color: C.primary }]}>Profili Düzenle</Text>
           </TouchableOpacity>
         </View>
 
-        {/* Menu Groups */}
-        {menuGroups.map((group) => (
-          <View key={group.title} style={styles.menuGroup}>
-            <Text style={[styles.menuGroupTitle, { color: C.textMuted }]}>{group.title}</Text>
-            <View style={[styles.menuCard, { backgroundColor: C.card, borderColor: C.border }]}>
-              {group.items.map((item, idx) => (
-                <View key={item.id}>
-                  <TouchableOpacity
-                    style={styles.menuItem}
-                    onPress={() => router.push(item.route as never)}
-                    activeOpacity={0.7}
-                  >
-                    <View style={[styles.menuIcon, { backgroundColor: item.iconBg }]}>
-                      <Ionicons name={item.icon} size={20} color={item.iconColor} />
-                    </View>
-                    <View style={styles.menuText}>
-                      <Text style={[styles.menuLabel, { color: C.text }]}>{item.label}</Text>
-                      {item.subtitle && <Text style={[styles.menuSubtitle, { color: C.textMuted }]}>{item.subtitle}</Text>}
-                    </View>
-                    {item.badge && (
-                      <View style={[styles.badge, { backgroundColor: item.id === 'premium' ? C.gold : C.primary }]}>
-                        <Text style={styles.badgeText}>{item.badge}</Text>
-                      </View>
-                    )}
-                    <Ionicons name="chevron-forward" size={16} color={C.border} />
-                  </TouchableOpacity>
-                  {idx < group.items.length - 1 && <View style={[styles.divider, { backgroundColor: C.divider }]} />}
-                </View>
-              ))}
-            </View>
+        {/* ── Spiritual Stats ── */}
+        <View style={styles.statsSection}>
+          <Text style={[styles.sectionLabel, { color: C.textMuted }]}>MANEVİ İSTATİSTİKLER</Text>
+          <View style={styles.statsRow}>
+            <StatBadge
+              icon="🤲"
+              label="Toplam Amin"
+              count={aminTotal}
+              accentColor={C.primary}
+              bgColor={C.card}
+              textColor={C.textLight}
+            />
+            <StatBadge
+              icon="📿"
+              label="Toplam Zikir"
+              count={zikirTotal}
+              accentColor={C.gold}
+              bgColor={C.card}
+              textColor={C.textLight}
+            />
           </View>
-        ))}
-
-        {/* App Info */}
-        <View style={styles.appInfo}>
-          <Text style={[styles.appInfoText, { color: C.textMuted }]}>Islamimate v1.0</Text>
-          <Text style={[styles.appInfoSub, { color: C.textMuted }]}>Her hakkı saklıdır • بِسْمِ اللَّهِ</Text>
         </View>
 
-        <View style={{ height: 20 }} />
+        {/* ── Membership Comparison Card ── */}
+        <View style={styles.membershipSection}>
+          <MembershipCard
+            isPremium={isPremium}
+            C={C}
+            onUpgrade={() => router.push('/premium')}
+          />
+        </View>
+
+        {/* ── Quick Links ── */}
+        <View style={styles.quickLinksSection}>
+          <Text style={[styles.sectionLabel, { color: C.textMuted }]}>HIZLI ERİŞİM</Text>
+          <View style={[styles.quickLinksCard, { backgroundColor: C.card, borderColor: C.border }]}>
+            {quickLinks.map((link, idx) => (
+              <React.Fragment key={link.id}>
+                <TouchableOpacity
+                  style={styles.quickLinkItem}
+                  onPress={() => router.push(link.route as never)}
+                  activeOpacity={0.7}
+                >
+                  <View style={[styles.quickLinkIcon, { backgroundColor: link.bg }]}>
+                    <Ionicons name={link.icon} size={20} color={link.color} />
+                  </View>
+                  <Text style={[styles.quickLinkLabel, { color: C.text }]}>{link.label}</Text>
+                  <Ionicons name="chevron-forward" size={16} color={C.border} />
+                </TouchableOpacity>
+                {idx < quickLinks.length - 1 && (
+                  <View style={[styles.quickLinkDivider, { backgroundColor: C.divider }]} />
+                )}
+              </React.Fragment>
+            ))}
+          </View>
+        </View>
+
+        {/* ── App Info Footer ── */}
+        <View style={styles.appInfoFooter}>
+          <Text style={[styles.appInfoTitle, { color: C.primary }]}>Islamimate</Text>
+          <Text style={[styles.appInfoVersion, { color: C.textMuted }]}>v1.0 • {frameAccent.themeLabel} Tema</Text>
+          <Text style={[styles.appInfoArabic, { color: C.gold }]}>بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ</Text>
+        </View>
       </ScrollView>
+
+      {/* Edit Profile Modal */}
+      <EditProfileModal
+        visible={showEditModal}
+        onClose={() => setShowEditModal(false)}
+        profile={profile}
+        onSave={handleSaveProfile}
+        locationMode={locationMode}
+        city={city}
+        onLocationModeChange={handleLocationModeChange}
+        onCityChange={handleCityChange}
+        C={C}
+      />
     </View>
   );
 }
 
+// ───────────────────────────────────────────────────────
+// Theme-specific helpers
+// ───────────────────────────────────────────────────────
+function getFrameAccent(themeName: ThemeName): { themeLabel: string } {
+  switch (themeName) {
+    case 'kabe':
+      return { themeLabel: 'Kabe' };
+    case 'medine':
+      return { themeLabel: 'Medine' };
+    default:
+      return { themeLabel: 'Zümrüt' };
+  }
+}
+
+// ───────────────────────────────────────────────────────
+// Styles
+// ───────────────────────────────────────────────────────
 const styles = StyleSheet.create({
-  container: { flex: 1 },
+  container: {
+    flex: 1,
+  },
+
+  // ── Profile Header ──
   profileHeader: {
     alignItems: 'center',
-    paddingVertical: 24,
+    paddingTop: 20,
+    paddingBottom: 24,
     paddingHorizontal: 20,
   },
-  avatarContainer: { marginBottom: 12 },
-  avatar: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
+  displayName: {
+    fontSize: 24,
+    fontWeight: '800',
+    marginTop: 14,
+    letterSpacing: 0.3,
+  },
+  membershipBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderRadius: 20,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    marginTop: 8,
+  },
+  membershipBadgeText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  editProfileBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 16,
+    borderRadius: 12,
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderWidth: 1.5,
+    ...Shadow.sm,
+  },
+  editProfileBtnText: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+
+  // ── Avatar Frame ──
+  avatarFrameContainer: {
+    width: 110,
+    height: 110,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarOuterRing: {
+    position: 'absolute',
+    width: 110,
+    height: 110,
+    borderRadius: 55,
+    borderWidth: 2,
+  },
+  avatarMiddleRing: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    borderWidth: 2.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarInner: {
+    width: 82,
+    height: 82,
+    borderRadius: 41,
     alignItems: 'center',
     justifyContent: 'center',
     ...Shadow.md,
   },
-  avatarEmoji: { fontSize: 36 },
-  welcomeText: { fontSize: 22, fontWeight: '700', marginBottom: 4 },
-  dateText: { fontSize: 14 },
-  premiumBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    marginHorizontal: 20,
-    marginBottom: 14,
-    borderRadius: 16,
-    padding: 14,
-    borderWidth: 1.5,
-    ...Shadow.sm,
+  avatarLetter: {
+    fontSize: 36,
+    fontWeight: '800',
   },
-  premiumStarEmoji: { fontSize: 24 },
-  premiumBannerText: { flex: 1 },
-  premiumBannerTitle: { fontSize: 15, fontWeight: '700' },
-  premiumBannerSub: { fontSize: 12, marginTop: 2 },
-  statsRow: { flexDirection: 'row', gap: 10, marginBottom: 8 },
-  statCard: {
-    flex: 1,
-    borderRadius: 14,
-    padding: 14,
-    alignItems: 'center',
-    gap: 6,
-    ...Shadow.sm,
-    borderWidth: 1,
+  avatarDot: {
+    position: 'absolute',
   },
-  statLabel: { fontSize: 11, fontWeight: '600', textAlign: 'center' },
-  menuGroup: { marginTop: 20, paddingHorizontal: 20 },
-  menuGroupTitle: {
-    fontSize: 12,
+
+  // ── Stat Badges ──
+  statsSection: {
+    paddingHorizontal: 20,
+    marginBottom: 20,
+  },
+  sectionLabel: {
+    fontSize: 11,
     fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 1,
+    letterSpacing: 1.2,
     marginBottom: 10,
     paddingHorizontal: 4,
   },
-  menuCard: {
+  statsRow: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  statBadge: {
     borderRadius: 16,
+    padding: 16,
+    alignItems: 'center',
+    gap: 4,
     ...Shadow.sm,
+  },
+  statBadgeIcon: {
+    fontSize: 28,
+    marginBottom: 2,
+  },
+  statBadgeCount: {
+    fontSize: 24,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+  statBadgeLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+
+  // ── Membership Card ──
+  membershipSection: {
+    paddingHorizontal: 20,
+    marginBottom: 20,
+  },
+  membershipCard: {
+    borderRadius: 18,
+    overflow: 'hidden',
     borderWidth: 1,
+    ...Shadow.sm,
+  },
+  membershipHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
+  membershipHeaderIcon: {
+    fontSize: 18,
+  },
+  membershipHeaderTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+    letterSpacing: 0.2,
+  },
+  tableHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+  },
+  tableHeaderLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  tableRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  tableFeatureLabel: {
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  shimmerOverlay: {
+    ...StyleSheet.absoluteFillObject,
     overflow: 'hidden',
   },
-  menuItem: {
+  shimmerStreak: {
+    width: 40,
+    height: '100%',
+    transform: [{ skewX: '-20deg' }],
+  },
+  membershipCTA: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginHorizontal: 16,
+    marginVertical: 14,
+    borderRadius: 12,
+    paddingVertical: 13,
+    ...Shadow.sm,
+  },
+  membershipCTAText: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#fff',
+    letterSpacing: 0.3,
+  },
+  premiumActiveBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 12,
+    marginHorizontal: 16,
+    marginVertical: 14,
+    borderRadius: 10,
+  },
+  premiumActiveText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+
+  // ── Quick Links ──
+  quickLinksSection: {
+    paddingHorizontal: 20,
+    marginBottom: 20,
+  },
+  quickLinksCard: {
+    borderRadius: 16,
+    overflow: 'hidden',
+    borderWidth: 1,
+    ...Shadow.sm,
+  },
+  quickLinkItem: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     padding: 14,
   },
-  menuIcon: {
+  quickLinkIcon: {
     width: 38,
     height: 38,
     borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  menuText: { flex: 1 },
-  menuLabel: { fontSize: 15, fontWeight: '600' },
-  menuSubtitle: { fontSize: 12, marginTop: 1 },
-  badge: {
-    borderRadius: 6,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
+  quickLinkLabel: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '600',
   },
-  badgeText: { fontSize: 9, fontWeight: '800', color: '#fff', letterSpacing: 0.5 },
-  divider: { height: 1, marginHorizontal: 14 },
-  appInfo: {
+  quickLinkDivider: {
+    height: 1,
+    marginHorizontal: 14,
+  },
+
+  // ── App Info Footer ──
+  appInfoFooter: {
     alignItems: 'center',
-    padding: 24,
-    marginTop: 16,
+    paddingVertical: 24,
+    paddingHorizontal: 20,
   },
-  appInfoText: { fontSize: 13, fontWeight: '600' },
-  appInfoSub: { fontSize: 12, marginTop: 4 },
+  appInfoTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  appInfoVersion: {
+    fontSize: 12,
+    marginTop: 4,
+  },
+  appInfoArabic: {
+    fontSize: 16,
+    marginTop: 8,
+    letterSpacing: 1,
+  },
+
+  // ── Success Toast ──
+  successToast: {
+    position: 'absolute',
+    top: 100,
+    left: 40,
+    right: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    borderRadius: 14,
+    paddingVertical: 14,
+    paddingHorizontal: 20,
+    zIndex: 1000,
+    ...Shadow.lg,
+  },
+  successToastText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#fff',
+  },
+
+  // ── Edit Profile Modal ──
+  modalContainer: {
+    flex: 1,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    borderBottomWidth: 1,
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  modalSaveBtn: {
+    borderRadius: 20,
+    paddingHorizontal: 18,
+    paddingVertical: 8,
+  },
+  modalSaveBtnText: {
+    color: '#fff',
+    fontWeight: '700',
+    fontSize: 14,
+  },
+  modalScrollContent: {
+    padding: 20,
+  },
+  modalAvatarPreview: {
+    alignItems: 'center',
+    marginBottom: 24,
+  },
+  modalAvatarCircle: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...Shadow.md,
+  },
+  modalAvatarLetter: {
+    fontSize: 30,
+    fontWeight: '800',
+    color: '#fff',
+  },
+  modalAvatarHint: {
+    fontSize: 12,
+    marginTop: 8,
+  },
+  modalSectionTitle: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 1.2,
+    marginBottom: 10,
+    marginTop: 8,
+  },
+  modalInputCard: {
+    borderRadius: 16,
+    overflow: 'hidden',
+    borderWidth: 1,
+    marginBottom: 20,
+    ...Shadow.sm,
+  },
+  modalInputGroup: {
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  modalInputLabel: {
+    fontSize: 12,
+    fontWeight: '500',
+    marginBottom: 4,
+  },
+  modalInput: {
+    fontSize: 16,
+    fontWeight: '500',
+    paddingVertical: 4,
+  },
+  modalDivider: {
+    height: 1,
+    marginHorizontal: 16,
+  },
+  modalLocationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
+  modalLocationHint: {
+    fontSize: 11,
+    marginTop: 2,
+  },
+  modalCitySection: {
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  modalCityGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  modalCityChip: {
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderWidth: 1,
+  },
+  modalCityChipText: {
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  modalInfoNote: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+  },
+  modalInfoNoteText: {
+    flex: 1,
+    fontSize: 12,
+    lineHeight: 18,
+  },
 });
