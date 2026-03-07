@@ -15,6 +15,12 @@ import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Shadow } from '@/constants/theme';
 import { useTheme, THEMES, ThemeName } from '@/contexts/ThemeContext';
+import {
+  scheduleDhikrReminder,
+  cancelDhikrReminders,
+  isDhikrReminderEnabled,
+  requestNotificationPermissions,
+} from '@/lib/notifications';
 
 const SETTINGS_KEY = '@islamimate_settings';
 
@@ -24,17 +30,19 @@ interface Settings {
   azanNotification: boolean;
   fridayReminder: boolean;
   dailyVerseNotification: boolean;
+  dhikrReminder: boolean;
   showPrayerWidget: boolean;
   showNameWidget: boolean;
   showDuaWidget: boolean;
 }
 
 const DEFAULT_SETTINGS: Settings = {
-  city: 'İstanbul',
+  city: '\u0130stanbul',
   autoLocation: false,
   azanNotification: true,
   fridayReminder: true,
   dailyVerseNotification: true,
+  dhikrReminder: false,
   showPrayerWidget: true,
   showNameWidget: true,
   showDuaWidget: true,
@@ -63,6 +71,10 @@ export default function SettingsScreen() {
       } else {
         setCityInput(DEFAULT_SETTINGS.city);
       }
+    });
+    // Sync dhikr reminder state
+    isDhikrReminderEnabled().then((enabled) => {
+      setSettings((prev) => ({ ...prev, dhikrReminder: enabled }));
     });
   }, []);
 
@@ -290,12 +302,37 @@ export default function SettingsScreen() {
             <View style={s.divider} />
             <View style={s.settingRow}>
               <View style={s.settingInfo}>
-                <Text style={s.settingLabel}>Günlük Ayet</Text>
-                <Text style={s.settingSubtitle}>Her gün ayet bildirimi</Text>
+                <Text style={s.settingLabel}>G{'\u00FC'}nl{'\u00FC'}k Ayet</Text>
+                <Text style={s.settingSubtitle}>Her g{'\u00FC'}n ayet bildirimi</Text>
               </View>
               <Switch
                 value={settings.dailyVerseNotification}
                 onValueChange={(v) => updateSetting('dailyVerseNotification', v)}
+                trackColor={{ false: C.border, true: C.primary }}
+                thumbColor="#fff"
+              />
+            </View>
+            <View style={s.divider} />
+            <View style={s.settingRow}>
+              <View style={s.settingInfo}>
+                <Text style={s.settingLabel}>{'\u{1F4FF}'} Zikir Hat{'\u0131'}rlat{'\u0131'}c{'\u0131'}s{'\u0131'}</Text>
+                <Text style={s.settingSubtitle}>Sabah ve ak{'\u015F'}am zikir bildirimi (etkile{'\u015F'}imli)</Text>
+              </View>
+              <Switch
+                value={settings.dhikrReminder}
+                onValueChange={async (v) => {
+                  if (v) {
+                    const hasPermission = await requestNotificationPermissions();
+                    if (!hasPermission) {
+                      Alert.alert('Bildirim \u0130zni', 'Zikir hat\u0131rlat\u0131c\u0131lar\u0131 i\u00E7in bildirim izni gereklidir.');
+                      return;
+                    }
+                    await scheduleDhikrReminder();
+                  } else {
+                    await cancelDhikrReminders();
+                  }
+                  updateSetting('dhikrReminder', v);
+                }}
                 trackColor={{ false: C.border, true: C.primary }}
                 thumbColor="#fff"
               />

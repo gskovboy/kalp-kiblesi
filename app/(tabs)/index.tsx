@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useRef } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -7,7 +7,6 @@ import {
   TouchableOpacity,
   RefreshControl,
   Dimensions,
-  Animated,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -26,6 +25,10 @@ import {
   DailyPrayerRecord,
   PrayerKey,
 } from '@/lib/dailyPrayers';
+import PrayerTimeWidget from '@/components/widgets/PrayerTimeWidget';
+import DailyAyahWidget from '@/components/widgets/DailyAyahWidget';
+import DhikrQuickWidget from '@/components/widgets/DhikrQuickWidget';
+import CelebrationOverlay from '@/components/CelebrationOverlay';
 
 const { width } = Dimensions.get('window');
 const CARD_WIDTH = width * 0.72;
@@ -93,13 +96,13 @@ function PrayerProgressRing({
 function getGreeting(): { title: string; sub: string; icon: string } {
   const hour = new Date().getHours();
   if (hour >= 5 && hour < 12) {
-    return { title: 'Hayırlı Sabahlar', sub: 'Bugün de Allah\'ın rahmetiyle başlayın', icon: '🌅' };
+    return { title: 'Hay\u0131rl\u0131 Sabahlar', sub: 'Bug\u00FCn de Allah\'\u0131n rahmetiyle ba\u015Flay\u0131n', icon: '\u{1F305}' };
   } else if (hour >= 12 && hour < 17) {
-    return { title: 'Hayırlı Öğleler', sub: 'Allah sizi her an koruyup kollusun', icon: '☀️' };
+    return { title: 'Hay\u0131rl\u0131 \u00D6\u011Fleler', sub: 'Allah sizi her an koruyup kollas\u0131n', icon: '\u2600\uFE0F' };
   } else if (hour >= 17 && hour < 21) {
-    return { title: 'Hayırlı Akşamlar', sub: 'Güzel bir günü dua ile bitirin', icon: '🌇' };
+    return { title: 'Hay\u0131rl\u0131 Ak\u015Famlar', sub: 'G\u00FCzel bir g\u00FCn\u00FC dua ile bitirin', icon: '\u{1F307}' };
   } else {
-    return { title: 'Hayırlı Geceler', sub: 'Geceniz huzur ve rahmet dolu olsun', icon: '🌙' };
+    return { title: 'Hay\u0131rl\u0131 Geceler', sub: 'Geceniz huzur ve rahmet dolu olsun', icon: '\u{1F319}' };
   }
 }
 
@@ -110,7 +113,7 @@ function getDailyIndex(): number {
 
 const QUICK_TOOLS = [
   { id: 1, label: 'Zikirmatik', icon: 'radio-button-on', color: '#1B6B4A', route: '/tools/zikirmatik' },
-  { id: 2, label: 'Kıble', icon: 'compass', color: '#C9A84C', route: '/tools/qibla' },
+  { id: 2, label: 'K\u0131ble', icon: 'compass', color: '#C9A84C', route: '/tools/qibla' },
   { id: 3, label: 'Kaza', icon: 'checkmark-circle', color: '#3A7BD5', route: '/tools/kaza-tracker' },
   { id: 4, label: 'Ayetler', icon: 'book', color: '#5C4033', route: '/tools/ayet-discovery' },
 ];
@@ -123,6 +126,7 @@ export default function HomeScreen() {
   const [nextPrayer, setNextPrayer] = useState<{ name: string; time: string; countdown: string } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [dailyRecord, setDailyRecord] = useState<DailyPrayerRecord | null>(null);
+  const [showCelebration, setShowCelebration] = useState(false);
 
   const greeting = getGreeting();
   const dayIndex = getDailyIndex();
@@ -160,24 +164,20 @@ export default function HomeScreen() {
     setRefreshing(false);
   };
 
-  const celebrationAnim = useRef(new Animated.Value(0)).current;
-
   const handleTogglePrayer = async (key: PrayerKey, current: boolean) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     const updated = await togglePrayer(key, !current);
     setDailyRecord(updated);
-    // Trigger celebration animation when all prayers complete
     const newCount = getCompletedCount(updated);
     if (newCount === totalPrayers) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      celebrationAnim.setValue(0);
-      Animated.sequence([
-        Animated.spring(celebrationAnim, { toValue: 1, useNativeDriver: true, tension: 80, friction: 6 }),
-        Animated.delay(2000),
-        Animated.timing(celebrationAnim, { toValue: 0, duration: 400, useNativeDriver: true }),
-      ]).start();
+      setShowCelebration(true);
     }
   };
+
+  const handleCelebrationFinish = useCallback(() => {
+    setShowCelebration(false);
+  }, []);
 
   const prayerList = prayerTimes ? getPrayerList(prayerTimes) : [];
   const now = new Date();
@@ -186,226 +186,241 @@ export default function HomeScreen() {
   const totalPrayers = DAILY_PRAYER_LIST.length;
 
   return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: C.background, paddingTop: insets.top }}
-      showsVerticalScrollIndicator={false}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.primary} />}
-    >
-      {/* Header */}
-      <View style={styles.header}>
-        <View style={styles.headerLeft}>
-          <Text style={[styles.appName, { color: C.gold }]}>Islamimate</Text>
-          <Text style={[styles.greeting, { color: C.text }]}>{greeting.icon} {greeting.title}</Text>
-          <Text style={[styles.greetingSub, { color: C.textMuted }]}>{greeting.sub}</Text>
-        </View>
-        <TouchableOpacity style={[styles.settingsBtn, { backgroundColor: C.card, ...Shadow.sm }]} onPress={() => router.push('/settings')}>
-          <Ionicons name="settings-outline" size={22} color={C.primary} />
-        </TouchableOpacity>
-      </View>
+    <View style={{ flex: 1, backgroundColor: C.background }}>
+      {/* Premium Celebration Overlay (replaces basic Animated.spring) */}
+      <CelebrationOverlay
+        visible={showCelebration}
+        onFinish={handleCelebrationFinish}
+      />
 
-      {/* Prayer Countdown Card */}
-      <View style={[styles.prayerCard, { backgroundColor: C.primary }]}>
-        <GeometricPattern />
-        <View style={styles.prayerCardContent}>
-          <View style={styles.prayerLeft}>
-            <Text style={styles.prayerLabel}>Sonraki Namaz</Text>
-            <Text style={styles.prayerName}>{nextPrayer?.name ?? '...'}</Text>
-            <Text style={styles.prayerTime}>{nextPrayer?.time ?? '--:--'}</Text>
+      <ScrollView
+        style={{ flex: 1, paddingTop: insets.top }}
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.primary} />}
+      >
+        {/* Header */}
+        <View style={styles.header}>
+          <View style={styles.headerLeft}>
+            <Text style={[styles.appName, { color: C.gold }]}>Islamimate</Text>
+            <Text style={[styles.greeting, { color: C.text }]}>{greeting.icon} {greeting.title}</Text>
+            <Text style={[styles.greetingSub, { color: C.textMuted }]}>{greeting.sub}</Text>
           </View>
-          <View style={styles.prayerRight}>
-            <Ionicons name="time-outline" size={20} color="rgba(255,255,255,0.8)" />
-            <Text style={styles.countdownLabel}>Kalan Süre</Text>
-            <Text style={[styles.countdown, { color: C.goldLight }]}>{nextPrayer?.countdown ?? '...'}</Text>
-          </View>
+          <TouchableOpacity style={[styles.settingsBtn, { backgroundColor: C.card, ...Shadow.sm }]} onPress={() => router.push('/settings')}>
+            <Ionicons name="settings-outline" size={22} color={C.primary} />
+          </TouchableOpacity>
         </View>
-        {/* Prayer Times Row */}
-        <View style={styles.prayerRow}>
-          {prayerList.map((p) => {
-            const isActive = p.minutes <= currentMins &&
-              (prayerList.findIndex(pp => pp.minutes > currentMins) === -1 ||
-               prayerList.findIndex(pp => pp.minutes > currentMins) > prayerList.indexOf(p));
-            return (
-              <View key={p.name} style={[styles.prayerTimeItem, isActive && styles.prayerTimeItemActive]}>
-                <Text style={[styles.prayerTimeName, isActive && { color: C.goldLight, fontWeight: '700' }]}>{p.displayName}</Text>
-                <Text style={[styles.prayerTimeValue, isActive && { color: '#fff' }]}>{p.time}</Text>
+
+        {/* Home Screen Widgets Section */}
+        <View style={styles.widgetsSection}>
+          {/* Next Prayer Time Widget */}
+          <PrayerTimeWidget
+            nextPrayerName={nextPrayer?.name ?? null}
+            nextPrayerTime={nextPrayer?.time ?? null}
+            countdown={nextPrayer?.countdown ?? null}
+          />
+
+          {/* Daily Ayah Widget */}
+          <DailyAyahWidget />
+
+          {/* Quick Dhikr Widget with Notification Actions */}
+          <DhikrQuickWidget />
+        </View>
+
+        {/* Prayer Times Row Card */}
+        <View style={[styles.prayerCard, { backgroundColor: C.primary }]}>
+          <GeometricPattern />
+          <View style={styles.prayerCardContent}>
+            <View style={styles.prayerLeft}>
+              <Text style={styles.prayerLabel}>Namaz Vakitleri</Text>
+              <Text style={styles.prayerName}>{prayerTimes?.city ?? '...'}</Text>
+            </View>
+            <View style={styles.prayerRight}>
+              <PrayerProgressRing
+                completed={completedCount}
+                total={totalPrayers}
+                size={52}
+                primaryColor={C.primary}
+                goldColor={C.gold}
+              />
+              <View style={styles.ringOverlay}>
+                <Text style={styles.ringOverlayText}>{completedCount}/{totalPrayers}</Text>
               </View>
-            );
-          })}
-        </View>
-      </View>
-
-      {/* Daily Prayer Tracker */}
-      <View style={[styles.trackerCard, { backgroundColor: C.card, borderColor: C.border }]}>
-        <View style={styles.trackerHeader}>
-          <View>
-            <Text style={[styles.trackerTitle, { color: C.text }]}>Günlük Namazlarım</Text>
-            <Text style={[styles.trackerSubtitle, { color: C.textMuted }]}>
-              {completedCount}/{totalPrayers} namaz kılındı
-            </Text>
-          </View>
-          <View style={styles.progressRingWrapper}>
-            <PrayerProgressRing
-              completed={completedCount}
-              total={totalPrayers}
-              size={62}
-              primaryColor={C.primary}
-              goldColor={C.gold}
-            />
-            <View style={styles.ringCenter}>
-              <Text style={[styles.ringCount, { color: C.gold }]}>{completedCount}</Text>
-              <Text style={[styles.ringTotal, { color: C.textMuted }]}>/{totalPrayers}</Text>
             </View>
+          </View>
+          <View style={styles.prayerRow}>
+            {prayerList.map((p) => {
+              const isActive = p.minutes <= currentMins &&
+                (prayerList.findIndex(pp => pp.minutes > currentMins) === -1 ||
+                 prayerList.findIndex(pp => pp.minutes > currentMins) > prayerList.indexOf(p));
+              return (
+                <View key={p.name} style={[styles.prayerTimeItem, isActive && styles.prayerTimeItemActive]}>
+                  <Text style={[styles.prayerTimeName, isActive && { color: C.goldLight, fontWeight: '700' }]}>{p.displayName}</Text>
+                  <Text style={[styles.prayerTimeValue, isActive && { color: '#fff' }]}>{p.time}</Text>
+                </View>
+              );
+            })}
           </View>
         </View>
 
-        <View style={styles.prayerCheckList}>
-          {DAILY_PRAYER_LIST.map((prayer, idx) => {
-            const isChecked = dailyRecord?.prayers[prayer.key] ?? false;
-            return (
-              <TouchableOpacity
-                key={prayer.key}
-                style={[
-                  styles.prayerCheckItem,
-                  idx < DAILY_PRAYER_LIST.length - 1 && { borderBottomWidth: 1, borderBottomColor: C.divider },
-                ]}
-                onPress={() => handleTogglePrayer(prayer.key, isChecked)}
-                activeOpacity={0.7}
-              >
-                <Text style={styles.prayerCheckIcon}>{prayer.icon}</Text>
-                <View style={styles.prayerCheckInfo}>
-                  <Text style={[styles.prayerCheckLabel, { color: C.text }, isChecked && { color: C.textMuted, textDecorationLine: 'line-through' }]}>
-                    {prayer.label}
-                  </Text>
-                  <Text style={[styles.prayerCheckArabic, { color: C.textMuted }]}>{prayer.arabic}</Text>
-                </View>
-                <View style={[
-                  styles.checkbox,
-                  { borderColor: C.border },
-                  isChecked && { backgroundColor: C.primary, borderColor: C.primary },
-                ]}>
-                  {isChecked && <Ionicons name="checkmark" size={14} color="#fff" />}
-                </View>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-
-        {completedCount === totalPrayers && (
-          <Animated.View style={[styles.allDoneBanner, { backgroundColor: C.primaryBg }, {
-            transform: [{
-              scale: celebrationAnim.interpolate({
-                inputRange: [0, 1],
-                outputRange: [0.9, 1],
-              }),
-            }],
-            opacity: celebrationAnim.interpolate({
-              inputRange: [0, 0.3, 1],
-              outputRange: [0.5, 1, 1],
-            }),
-          }]}>
-            <Text style={[styles.allDoneText, { color: C.primary }]}>
-              🎉 Maşallah! Bugünün tüm namazları kılındı
-            </Text>
-          </Animated.View>
-        )}
-      </View>
-
-      {/* Daily Cards */}
-      <View style={styles.section}>
-        <Text style={[styles.sectionTitle, { color: C.text }]}>Günün Rehberi</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalScroll}>
-          {/* Günün İsmi */}
-          <TouchableOpacity style={[styles.dailyCard, { backgroundColor: C.primary }]}>
-            <View style={[styles.dailyCardBadge, { backgroundColor: 'rgba(255,255,255,0.2)' }]}>
-              <Text style={styles.dailyCardBadgeText}>Günün İsmi</Text>
+        {/* Daily Prayer Tracker */}
+        <View style={[styles.trackerCard, { backgroundColor: C.card, borderColor: C.border }]}>
+          <View style={styles.trackerHeader}>
+            <View>
+              <Text style={[styles.trackerTitle, { color: C.text }]}>G{'\u00FC'}nl{'\u00FC'}k Namazlar{'\u0131'}m</Text>
+              <Text style={[styles.trackerSubtitle, { color: C.textMuted }]}>
+                {completedCount}/{totalPrayers} namaz k{'\u0131'}l{'\u0131'}nd{'\u0131'}
+              </Text>
             </View>
-            <Text style={[styles.nameArabic, { color: C.goldLight }]}>{todayName.arabic}</Text>
-            <Text style={styles.nameTurkish}>{todayName.turkish}</Text>
-            <Text style={[styles.nameMeaning, { color: C.goldLight }]}>{todayName.meaning}</Text>
-            <Text style={styles.nameDesc} numberOfLines={3}>{todayName.description}</Text>
-          </TouchableOpacity>
-
-          {/* Günün Duası */}
-          <TouchableOpacity style={[styles.dailyCard, { backgroundColor: C.primaryDark }]}>
-            <View style={[styles.dailyCardBadge, { backgroundColor: 'rgba(255,255,255,0.15)' }]}>
-              <Text style={styles.dailyCardBadgeText}>Günün Duası</Text>
-            </View>
-            <Text style={[styles.duaArabic, { color: C.goldLight }]}>{todayDua.arabic}</Text>
-            <Text style={styles.duaTurkish}>{todayDua.turkish}</Text>
-            <View style={styles.duaWhenBadge}>
-              <Ionicons name="time-outline" size={12} color={C.gold} />
-              <Text style={[styles.duaWhen, { color: C.goldLight }]}>{todayDua.when}</Text>
-            </View>
-          </TouchableOpacity>
-
-          {/* Günlük Bilgi */}
-          <TouchableOpacity style={[styles.dailyCard, { backgroundColor: C.card, borderWidth: 1, borderColor: C.border }]}>
-            <View style={[styles.dailyCardBadge, { backgroundColor: C.green50 }]}>
-              <Text style={[styles.dailyCardBadgeText, { color: C.primary }]}>Günlük Bilgi</Text>
-            </View>
-            <Text style={[styles.factCategory, { color: C.primary }]}>{todayFact.category}</Text>
-            <Text style={[styles.factTitle, { color: C.text }]}>{todayFact.title}</Text>
-            <Text style={[styles.factContent, { color: C.textLight }]}>{todayFact.content}</Text>
-          </TouchableOpacity>
-        </ScrollView>
-      </View>
-
-      {/* Quick Tools */}
-      <View style={styles.section}>
-        <View style={styles.sectionHeader}>
-          <Text style={[styles.sectionTitle, { color: C.text }]}>Hızlı Erişim</Text>
-          <TouchableOpacity onPress={() => router.push('/(tabs)/tools')}>
-            <Text style={[styles.seeAll, { color: C.primary }]}>Tümü →</Text>
-          </TouchableOpacity>
-        </View>
-        <View style={styles.quickTools}>
-          {QUICK_TOOLS.map((tool) => (
-            <TouchableOpacity
-              key={tool.id}
-              style={styles.quickTool}
-              onPress={() => router.push(tool.route as never)}
-            >
-              <View style={[styles.quickToolIcon, { backgroundColor: tool.color }, Shadow.sm]}>
-                <Ionicons name={tool.icon as keyof typeof Ionicons.glyphMap} size={24} color="#fff" />
+            <View style={styles.progressRingWrapper}>
+              <PrayerProgressRing
+                completed={completedCount}
+                total={totalPrayers}
+                size={62}
+                primaryColor={C.primary}
+                goldColor={C.gold}
+              />
+              <View style={styles.ringCenter}>
+                <Text style={[styles.ringCount, { color: C.gold }]}>{completedCount}</Text>
+                <Text style={[styles.ringTotal, { color: C.textMuted }]}>/{totalPrayers}</Text>
               </View>
-              <Text style={[styles.quickToolLabel, { color: C.textLight }]}>{tool.label}</Text>
+            </View>
+          </View>
+
+          <View style={styles.prayerCheckList}>
+            {DAILY_PRAYER_LIST.map((prayer, idx) => {
+              const isChecked = dailyRecord?.prayers[prayer.key] ?? false;
+              return (
+                <TouchableOpacity
+                  key={prayer.key}
+                  style={[
+                    styles.prayerCheckItem,
+                    idx < DAILY_PRAYER_LIST.length - 1 && { borderBottomWidth: 1, borderBottomColor: C.divider },
+                  ]}
+                  onPress={() => handleTogglePrayer(prayer.key, isChecked)}
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.prayerCheckIcon}>{prayer.icon}</Text>
+                  <View style={styles.prayerCheckInfo}>
+                    <Text style={[styles.prayerCheckLabel, { color: C.text }, isChecked && { color: C.textMuted, textDecorationLine: 'line-through' }]}>
+                      {prayer.label}
+                    </Text>
+                    <Text style={[styles.prayerCheckArabic, { color: C.textMuted }]}>{prayer.arabic}</Text>
+                  </View>
+                  <View style={[
+                    styles.checkbox,
+                    { borderColor: C.border },
+                    isChecked && { backgroundColor: C.primary, borderColor: C.primary },
+                  ]}>
+                    {isChecked && <Ionicons name="checkmark" size={14} color="#fff" />}
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          {completedCount === totalPrayers && !showCelebration && (
+            <View style={[styles.allDoneBanner, { backgroundColor: C.primaryBg }]}>
+              <Text style={[styles.allDoneText, { color: C.primary }]}>
+                {'\u2728'} Ma{'\u015F'}allah! Bug{'\u00FC'}n{'\u00FC'}n t{'\u00FC'}m namazlar{'\u0131'} k{'\u0131'}l{'\u0131'}nd{'\u0131'}
+              </Text>
+            </View>
+          )}
+        </View>
+
+        {/* Daily Cards */}
+        <View style={styles.section}>
+          <Text style={[styles.sectionTitle, { color: C.text }]}>G{'\u00FC'}n{'\u00FC'}n Rehberi</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalScroll}>
+            <TouchableOpacity style={[styles.dailyCard, { backgroundColor: C.primary }]}>
+              <View style={[styles.dailyCardBadge, { backgroundColor: 'rgba(255,255,255,0.2)' }]}>
+                <Text style={styles.dailyCardBadgeText}>G{'\u00FC'}n{'\u00FC'}n {'\u0130'}smi</Text>
+              </View>
+              <Text style={[styles.nameArabic, { color: C.goldLight }]}>{todayName.arabic}</Text>
+              <Text style={styles.nameTurkish}>{todayName.turkish}</Text>
+              <Text style={[styles.nameMeaning, { color: C.goldLight }]}>{todayName.meaning}</Text>
+              <Text style={styles.nameDesc} numberOfLines={3}>{todayName.description}</Text>
             </TouchableOpacity>
-          ))}
-        </View>
-      </View>
 
-      {/* Hacı AI Banner */}
-      <TouchableOpacity
-        style={[styles.aiBanner, { backgroundColor: C.card, borderColor: C.gold }]}
-        onPress={() => router.push('/haci-ai')}
-      >
-        <View style={styles.aiBannerContent}>
-          <View style={[styles.aiIconWrapper, { backgroundColor: C.goldBg }]}>
-            <Ionicons name="sparkles" size={28} color={C.gold} />
+            <TouchableOpacity style={[styles.dailyCard, { backgroundColor: C.primaryDark }]}>
+              <View style={[styles.dailyCardBadge, { backgroundColor: 'rgba(255,255,255,0.15)' }]}>
+                <Text style={styles.dailyCardBadgeText}>G{'\u00FC'}n{'\u00FC'}n Duas{'\u0131'}</Text>
+              </View>
+              <Text style={[styles.duaArabic, { color: C.goldLight }]}>{todayDua.arabic}</Text>
+              <Text style={styles.duaTurkish}>{todayDua.turkish}</Text>
+              <View style={styles.duaWhenBadge}>
+                <Ionicons name="time-outline" size={12} color={C.gold} />
+                <Text style={[styles.duaWhen, { color: C.goldLight }]}>{todayDua.when}</Text>
+              </View>
+            </TouchableOpacity>
+
+            <TouchableOpacity style={[styles.dailyCard, { backgroundColor: C.card, borderWidth: 1, borderColor: C.border }]}>
+              <View style={[styles.dailyCardBadge, { backgroundColor: C.green50 }]}>
+                <Text style={[styles.dailyCardBadgeText, { color: C.primary }]}>G{'\u00FC'}nl{'\u00FC'}k Bilgi</Text>
+              </View>
+              <Text style={[styles.factCategory, { color: C.primary }]}>{todayFact.category}</Text>
+              <Text style={[styles.factTitle, { color: C.text }]}>{todayFact.title}</Text>
+              <Text style={[styles.factContent, { color: C.textLight }]}>{todayFact.content}</Text>
+            </TouchableOpacity>
+          </ScrollView>
+        </View>
+
+        {/* Quick Tools */}
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Text style={[styles.sectionTitle, { color: C.text }]}>H{'\u0131'}zl{'\u0131'} Eri{'\u015F'}im</Text>
+            <TouchableOpacity onPress={() => router.push('/(tabs)/tools')}>
+              <Text style={[styles.seeAll, { color: C.primary }]}>T{'\u00FC'}m{'\u00FC'} {'\u2192'}</Text>
+            </TouchableOpacity>
           </View>
-          <View style={styles.aiBannerText}>
-            <Text style={[styles.aiBannerTitle, { color: C.text }]}>Hacı AI</Text>
-            <Text style={[styles.aiBannerSub, { color: C.textMuted }]}>İslami sorularınız için yapay zeka asistanı</Text>
+          <View style={styles.quickTools}>
+            {QUICK_TOOLS.map((tool) => (
+              <TouchableOpacity
+                key={tool.id}
+                style={styles.quickTool}
+                onPress={() => router.push(tool.route as never)}
+              >
+                <View style={[styles.quickToolIcon, { backgroundColor: tool.color }, Shadow.sm]}>
+                  <Ionicons name={tool.icon as keyof typeof Ionicons.glyphMap} size={24} color="#fff" />
+                </View>
+                <Text style={[styles.quickToolLabel, { color: C.textLight }]}>{tool.label}</Text>
+              </TouchableOpacity>
+            ))}
           </View>
-          <Ionicons name="chevron-forward" size={20} color={C.primary} />
         </View>
-      </TouchableOpacity>
 
-      {/* Premium Banner */}
-      <TouchableOpacity
-        style={[styles.premiumBanner, { backgroundColor: C.goldBg, borderColor: C.gold }]}
-        onPress={() => router.push('/premium')}
-      >
-        <Text style={styles.premiumStar}>✨</Text>
-        <View style={styles.premiumText}>
-          <Text style={[styles.premiumTitle, { color: C.goldDark }]}>Premium&apos;a Geç</Text>
-          <Text style={[styles.premiumSub, { color: C.textMuted }]}>Özel temalar, sınırsız AI ve daha fazlası</Text>
-        </View>
-        <Ionicons name="arrow-forward-circle" size={26} color={C.gold} />
-      </TouchableOpacity>
+        {/* Hac{'\u0131'} AI Banner */}
+        <TouchableOpacity
+          style={[styles.aiBanner, { backgroundColor: C.card, borderColor: C.gold }]}
+          onPress={() => router.push('/haci-ai')}
+        >
+          <View style={styles.aiBannerContent}>
+            <View style={[styles.aiIconWrapper, { backgroundColor: C.goldBg }]}>
+              <Ionicons name="sparkles" size={28} color={C.gold} />
+            </View>
+            <View style={styles.aiBannerText}>
+              <Text style={[styles.aiBannerTitle, { color: C.text }]}>Hac{'\u0131'} AI</Text>
+              <Text style={[styles.aiBannerSub, { color: C.textMuted }]}>{'\u0130'}slami sorular{'\u0131'}n{'\u0131'}z i{'\u00E7'}in yapay zeka asistan{'\u0131'}</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={C.primary} />
+          </View>
+        </TouchableOpacity>
 
-      <View style={{ height: 20 }} />
-    </ScrollView>
+        {/* Premium Banner */}
+        <TouchableOpacity
+          style={[styles.premiumBanner, { backgroundColor: C.goldBg, borderColor: C.gold }]}
+          onPress={() => router.push('/premium')}
+        >
+          <Text style={styles.premiumStar}>{'\u2728'}</Text>
+          <View style={styles.premiumText}>
+            <Text style={[styles.premiumTitle, { color: C.goldDark }]}>Premium&apos;a Ge{'\u00E7'}</Text>
+            <Text style={[styles.premiumSub, { color: C.textMuted }]}>{'\u00D6'}zel temalar, s{'\u0131'}n{'\u0131'}rs{'\u0131'}z AI ve daha fazlas{'\u0131'}</Text>
+          </View>
+          <Ionicons name="arrow-forward-circle" size={26} color={C.gold} />
+        </TouchableOpacity>
+
+        <View style={{ height: 20 }} />
+      </ScrollView>
+    </View>
   );
 }
 
@@ -439,6 +454,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  // Widget Section
+  widgetsSection: {
+    paddingHorizontal: 20,
+    marginTop: 12,
+    gap: 10,
+  },
   prayerCard: {
     marginHorizontal: 20,
     marginTop: 16,
@@ -449,6 +470,7 @@ const styles = StyleSheet.create({
   prayerCardContent: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    alignItems: 'center',
     padding: 20,
   },
   prayerLeft: {},
@@ -461,29 +483,25 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   prayerName: {
-    fontSize: 28,
+    fontSize: 24,
     fontWeight: '800',
     color: '#fff',
     marginBottom: 2,
   },
-  prayerTime: {
-    fontSize: 16,
-    color: 'rgba(255,255,255,0.85)',
-    fontWeight: '600',
-  },
   prayerRight: {
-    alignItems: 'flex-end',
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  ringOverlay: {
+    position: 'absolute',
+    alignItems: 'center',
     justifyContent: 'center',
   },
-  countdownLabel: {
-    fontSize: 11,
-    color: 'rgba(255,255,255,0.7)',
-    marginTop: 4,
-    marginBottom: 2,
-  },
-  countdown: {
-    fontSize: 15,
+  ringOverlayText: {
+    fontSize: 12,
     fontWeight: '700',
+    color: '#FFFFFF',
   },
   prayerRow: {
     flexDirection: 'row',

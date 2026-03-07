@@ -1,11 +1,29 @@
+import { useEffect } from 'react';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ThemeProvider, useTheme } from '@/contexts/ThemeContext';
+import {
+  initializeNotifications,
+  setupDhikrNotificationResponseHandler,
+} from '@/lib/notifications';
 
 function AppStack() {
   const { isDark } = useTheme();
+
+  useEffect(() => {
+    // Initialize notification system (categories, channels)
+    initializeNotifications();
+
+    // Set up interactive notification response handler for dhikr actions
+    const subscription = setupDhikrNotificationResponseHandler();
+
+    return () => {
+      subscription.remove();
+    };
+  }, []);
+
   return (
     <>
       <StatusBar style={isDark ? 'light' : 'dark'} />
