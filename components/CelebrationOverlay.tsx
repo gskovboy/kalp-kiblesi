@@ -426,10 +426,10 @@ export default function CelebrationOverlay({
             {'\u0645\u0627 \u0634\u0627\u0621 \u0627\u0644\u0644\u0647'}
           </Text>
           <Text style={[styles.celebrationText, { color: C.primary }]}>
-            Ma\u015Fallah!
+            {'Maşallah!'}
           </Text>
           <Text style={[styles.celebrationSub, { color: C.textMuted }]}>
-            Bug\u00FCn\u00FCn t\u00FCm namazlar\u0131 k\u0131l\u0131nd\u0131
+            {'Bugünün tüm namazları kılındı'}
           </Text>
         </View>
       </Animated.View>

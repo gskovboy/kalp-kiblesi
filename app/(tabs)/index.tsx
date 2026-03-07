@@ -11,7 +11,8 @@ import {
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Circle, G, Polygon, Path } from 'react-native-svg';
 import { Shadow } from '@/constants/theme';
@@ -126,6 +127,7 @@ export default function HomeScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [dailyRecord, setDailyRecord] = useState<DailyPrayerRecord | null>(null);
   const [showCelebration, setShowCelebration] = useState(false);
+  const [userName, setUserName] = useState<string>('');
 
   const greeting = getGreeting();
   const dayIndex = getDailyIndex();
@@ -153,6 +155,22 @@ export default function HomeScreen() {
     return () => {};
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Reload user name each time home tab is focused (updates if name changed in profile)
+  useFocusEffect(
+    useCallback(() => {
+      AsyncStorage.getItem('@islamimate_profile').then((val) => {
+        if (val) {
+          try {
+            const profile = JSON.parse(val);
+            setUserName(profile.firstName?.trim() ?? '');
+          } catch {
+            setUserName('');
+          }
+        }
+      });
+    }, [])
+  );
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -198,7 +216,10 @@ export default function HomeScreen() {
         <View style={styles.header}>
           <View style={styles.headerLeft}>
             <Text style={[styles.appName, { color: C.gold }]}>Islamimate</Text>
-            <Text style={[styles.greeting, { color: C.text }]}>{greeting.icon} {greeting.title}</Text>
+            <Text style={[styles.greeting, { color: C.text }]}>
+              {greeting.icon}{' '}
+              {userName ? `${greeting.title}, ${userName}` : greeting.title}
+            </Text>
             <Text style={[styles.greetingSub, { color: C.textMuted }]}>{greeting.sub}</Text>
           </View>
           <TouchableOpacity style={[styles.settingsBtn, { backgroundColor: C.card, ...Shadow.sm }]} onPress={() => router.push('/settings')}>
