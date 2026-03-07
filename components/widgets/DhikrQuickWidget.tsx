@@ -135,12 +135,12 @@ export default function DhikrQuickWidget() {
         {/* Middle: Phrase info */}
         <View style={styles.phraseInfo}>
           <Text style={[styles.widgetLabel, { color: C.textMuted }]}>
-            {'\u{1F4FF}'} H\u0131zl\u0131 Zikir
+            {'📿 Hızlı Zikir'}
           </Text>
           <Text style={[styles.arabicText, { color: C.text }]}>{phrase.arabic}</Text>
           <Text style={[styles.turkishText, { color: C.primary }]}>{phrase.turkish}</Text>
           <Text style={[styles.progressText, { color: C.textMuted }]}>
-            {count}/{QUICK_GOAL} \u2022 Toplam: {totalZikir.toLocaleString('tr-TR')}
+            {`${count}/${QUICK_GOAL} • Toplam: ${totalZikir.toLocaleString('tr-TR')}`}
           </Text>
         </View>
 

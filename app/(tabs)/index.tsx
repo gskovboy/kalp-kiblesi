@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   RefreshControl,
   Dimensions,
+  Share,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -274,32 +275,32 @@ export default function HomeScreen() {
             </View>
           </View>
 
-          <View style={styles.prayerCheckList}>
-            {DAILY_PRAYER_LIST.map((prayer, idx) => {
+          {/* Single-row prayer buttons */}
+          <View style={[styles.prayerCheckRow, { borderTopWidth: 1, borderTopColor: C.divider }]}>
+            {DAILY_PRAYER_LIST.map((prayer) => {
               const isChecked = dailyRecord?.prayers[prayer.key] ?? false;
               return (
                 <TouchableOpacity
                   key={prayer.key}
-                  style={[
-                    styles.prayerCheckItem,
-                    idx < DAILY_PRAYER_LIST.length - 1 && { borderBottomWidth: 1, borderBottomColor: C.divider },
-                  ]}
+                  style={styles.prayerPill}
                   onPress={() => handleTogglePrayer(prayer.key, isChecked)}
                   activeOpacity={0.7}
                 >
-                  <Text style={styles.prayerCheckIcon}>{prayer.icon}</Text>
-                  <View style={styles.prayerCheckInfo}>
-                    <Text style={[styles.prayerCheckLabel, { color: C.text }, isChecked && { color: C.textMuted, textDecorationLine: 'line-through' }]}>
+                  <View style={[
+                    styles.prayerPillInner,
+                    { borderColor: isChecked ? C.primary : C.border },
+                    isChecked && { backgroundColor: C.primary },
+                  ]}>
+                    <Text style={styles.prayerPillIcon}>{prayer.icon}</Text>
+                    <Text style={[
+                      styles.prayerPillLabel,
+                      { color: isChecked ? '#fff' : C.text },
+                    ]}>
                       {prayer.label}
                     </Text>
-                    <Text style={[styles.prayerCheckArabic, { color: C.textMuted }]}>{prayer.arabic}</Text>
-                  </View>
-                  <View style={[
-                    styles.checkbox,
-                    { borderColor: C.border },
-                    isChecked && { backgroundColor: C.primary, borderColor: C.primary },
-                  ]}>
-                    {isChecked && <Ionicons name="checkmark" size={14} color="#fff" />}
+                    {isChecked && (
+                      <Ionicons name="checkmark-circle" size={12} color="rgba(255,255,255,0.8)" />
+                    )}
                   </View>
                 </TouchableOpacity>
               );
@@ -319,19 +320,39 @@ export default function HomeScreen() {
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: C.text }]}>G{'\u00FC'}n{'\u00FC'}n Rehberi</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalScroll}>
-            <TouchableOpacity style={[styles.dailyCard, { backgroundColor: C.primary }]}>
-              <View style={[styles.dailyCardBadge, { backgroundColor: 'rgba(255,255,255,0.2)' }]}>
-                <Text style={styles.dailyCardBadgeText}>G{'\u00FC'}n{'\u00FC'}n {'\u0130'}smi</Text>
+            {/* Günün İsmi */}
+            <View style={[styles.dailyCard, { backgroundColor: C.primary }]}>
+              <View style={styles.dailyCardHeader}>
+                <View style={[styles.dailyCardBadge, { backgroundColor: 'rgba(255,255,255,0.2)' }]}>
+                  <Text style={styles.dailyCardBadgeText}>{'Günün İsmi'}</Text>
+                </View>
+                <TouchableOpacity
+                  style={styles.cardShareBtn}
+                  onPress={() => Share.share({ message: `${todayName.arabic}\n${todayName.turkish} — ${todayName.meaning}\n\n${todayName.description}\n\nIslamimate` })}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons name="share-outline" size={16} color="rgba(255,255,255,0.8)" />
+                </TouchableOpacity>
               </View>
               <Text style={[styles.nameArabic, { color: C.goldLight }]}>{todayName.arabic}</Text>
               <Text style={styles.nameTurkish}>{todayName.turkish}</Text>
               <Text style={[styles.nameMeaning, { color: C.goldLight }]}>{todayName.meaning}</Text>
               <Text style={styles.nameDesc} numberOfLines={3}>{todayName.description}</Text>
-            </TouchableOpacity>
+            </View>
 
-            <TouchableOpacity style={[styles.dailyCard, { backgroundColor: C.primaryDark }]}>
-              <View style={[styles.dailyCardBadge, { backgroundColor: 'rgba(255,255,255,0.15)' }]}>
-                <Text style={styles.dailyCardBadgeText}>G{'\u00FC'}n{'\u00FC'}n Duas{'\u0131'}</Text>
+            {/* Günün Duası */}
+            <View style={[styles.dailyCard, { backgroundColor: C.primaryDark }]}>
+              <View style={styles.dailyCardHeader}>
+                <View style={[styles.dailyCardBadge, { backgroundColor: 'rgba(255,255,255,0.15)' }]}>
+                  <Text style={styles.dailyCardBadgeText}>{'Günün Duası'}</Text>
+                </View>
+                <TouchableOpacity
+                  style={styles.cardShareBtn}
+                  onPress={() => Share.share({ message: `${todayDua.title}\n\n${todayDua.arabic}\n\n${todayDua.turkish}\n\n${todayDua.when}\n\nIslamimate` })}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons name="share-outline" size={16} color="rgba(255,255,255,0.7)" />
+                </TouchableOpacity>
               </View>
               <Text style={[styles.duaArabic, { color: C.goldLight }]}>{todayDua.arabic}</Text>
               <Text style={styles.duaTurkish}>{todayDua.turkish}</Text>
@@ -339,16 +360,26 @@ export default function HomeScreen() {
                 <Ionicons name="time-outline" size={12} color={C.gold} />
                 <Text style={[styles.duaWhen, { color: C.goldLight }]}>{todayDua.when}</Text>
               </View>
-            </TouchableOpacity>
+            </View>
 
-            <TouchableOpacity style={[styles.dailyCard, { backgroundColor: C.card, borderWidth: 1, borderColor: C.border }]}>
-              <View style={[styles.dailyCardBadge, { backgroundColor: C.green50 }]}>
-                <Text style={[styles.dailyCardBadgeText, { color: C.primary }]}>G{'\u00FC'}nl{'\u00FC'}k Bilgi</Text>
+            {/* Günlük Bilgi — same theme color as Günün İsmi */}
+            <View style={[styles.dailyCard, { backgroundColor: C.primary }]}>
+              <View style={styles.dailyCardHeader}>
+                <View style={[styles.dailyCardBadge, { backgroundColor: 'rgba(255,255,255,0.2)' }]}>
+                  <Text style={styles.dailyCardBadgeText}>{'Günlük Bilgi'}</Text>
+                </View>
+                <TouchableOpacity
+                  style={styles.cardShareBtn}
+                  onPress={() => Share.share({ message: `${todayFact.title}\n\n${todayFact.content}\n\nIslamimate` })}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons name="share-outline" size={16} color="rgba(255,255,255,0.8)" />
+                </TouchableOpacity>
               </View>
-              <Text style={[styles.factCategory, { color: C.primary }]}>{todayFact.category}</Text>
-              <Text style={[styles.factTitle, { color: C.text }]}>{todayFact.title}</Text>
-              <Text style={[styles.factContent, { color: C.textLight }]}>{todayFact.content}</Text>
-            </TouchableOpacity>
+              <Text style={[styles.factCategory, { color: C.goldLight }]}>{todayFact.category}</Text>
+              <Text style={[styles.factTitle, { color: '#fff' }]}>{todayFact.title}</Text>
+              <Text style={[styles.factContent, { color: 'rgba(255,255,255,0.8)' }]}>{todayFact.content}</Text>
+            </View>
           </ScrollView>
         </View>
 
@@ -560,25 +591,32 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '600',
   },
-  prayerCheckList: {},
-  prayerCheckItem: {
+  // Single-row prayer pills
+  prayerCheckRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
+    paddingHorizontal: 12,
     paddingVertical: 10,
-    gap: 12,
+    gap: 6,
   },
-  prayerCheckIcon: { fontSize: 18, width: 24, textAlign: 'center' },
-  prayerCheckInfo: { flex: 1 },
-  prayerCheckLabel: { fontSize: 14, fontWeight: '600' },
-  prayerCheckArabic: { fontSize: 11, marginTop: 1 },
-  checkbox: {
-    width: 24,
-    height: 24,
-    borderRadius: 7,
-    borderWidth: 2,
+  prayerPill: {
+    flex: 1,
+  },
+  prayerPillInner: {
     alignItems: 'center',
     justifyContent: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    gap: 2,
+  },
+  prayerPillIcon: {
+    fontSize: 16,
+  },
+  prayerPillLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    textAlign: 'center',
   },
   allDoneText: { fontSize: 13, fontWeight: '600', textAlign: 'center' },
   allDoneBanner: {
@@ -618,18 +656,31 @@ const styles = StyleSheet.create({
     padding: 20,
     ...Shadow.md,
   },
+  dailyCardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
   dailyCardBadge: {
     alignSelf: 'flex-start',
     borderRadius: 20,
     paddingHorizontal: 10,
     paddingVertical: 3,
-    marginBottom: 12,
   },
   dailyCardBadgeText: {
     fontSize: 11,
     color: '#fff',
     fontWeight: '600',
     letterSpacing: 0.5,
+  },
+  cardShareBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   nameArabic: {
     fontSize: 28,
