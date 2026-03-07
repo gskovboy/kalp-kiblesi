@@ -210,6 +210,7 @@ export default function AyetDiscoveryScreen() {
       {/* Category Filter */}
       <FlatList
         horizontal
+        style={styles.categoryList}
         data={CATEGORIES}
         keyExtractor={(c) => c.id}
         showsHorizontalScrollIndicator={false}
@@ -295,8 +296,9 @@ const styles = StyleSheet.create({
     paddingVertical: 0,
   },
   clearBtn: { padding: 2 },
-  categoryScroll: { paddingHorizontal: 20, paddingVertical: 10, gap: 8 },
-  categoryChip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, borderWidth: 1 },
+  categoryList: { flexGrow: 0, flexShrink: 0 },
+  categoryScroll: { paddingHorizontal: 20, paddingVertical: 10, gap: 8, alignItems: 'center' },
+  categoryChip: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 4, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, borderWidth: 1 },
   categoryEmoji: { fontSize: 14 },
   categoryLabel: { fontSize: 13, fontWeight: '500' },
   categoryLabelActive: { color: '#fff', fontWeight: '700' },
