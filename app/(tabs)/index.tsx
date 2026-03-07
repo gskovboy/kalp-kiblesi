@@ -11,10 +11,19 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Shadow } from '@/constants/theme';
+import Svg, { Circle, G, Polygon, Path } from 'react-native-svg';
+import { Shadow } from '@/constants/theme';
+import { useTheme } from '@/contexts/ThemeContext';
 import { ESMAUL_HUSNA, DAILY_DUAS, ISLAMIC_FACTS } from '@/constants/islamicData';
 import { fetchPrayerTimes, getNextPrayer, getPrayerList, DailyPrayerTimes } from '@/lib/prayerTimes';
-import Svg, { Circle, G, Polygon, Path } from 'react-native-svg';
+import {
+  getTodayPrayers,
+  togglePrayer,
+  getCompletedCount,
+  DAILY_PRAYER_LIST,
+  DailyPrayerRecord,
+  PrayerKey,
+} from '@/lib/dailyPrayers';
 
 const { width } = Dimensions.get('window');
 const CARD_WIDTH = width * 0.72;
@@ -30,6 +39,51 @@ function GeometricPattern() {
         <Circle cx="100" cy="100" r="30" />
         <Path d="M100,50 L100,150 M50,100 L150,100 M65,65 L135,135 M135,65 L65,135" />
       </G>
+    </Svg>
+  );
+}
+
+function PrayerProgressRing({
+  completed,
+  total,
+  size,
+  primaryColor,
+  goldColor,
+}: {
+  completed: number;
+  total: number;
+  size: number;
+  primaryColor: string;
+  goldColor: string;
+}) {
+  const radius = (size - 8) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const progress = total > 0 ? completed / total : 0;
+  const strokeDashoffset = circumference * (1 - progress);
+
+  return (
+    <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+      <Circle
+        cx={size / 2}
+        cy={size / 2}
+        r={radius}
+        stroke="rgba(255,255,255,0.2)"
+        strokeWidth={6}
+        fill="none"
+      />
+      <Circle
+        cx={size / 2}
+        cy={size / 2}
+        r={radius}
+        stroke={goldColor}
+        strokeWidth={6}
+        fill="none"
+        strokeDasharray={circumference}
+        strokeDashoffset={strokeDashoffset}
+        strokeLinecap="round"
+        rotation="-90"
+        origin={`${size / 2}, ${size / 2}`}
+      />
     </Svg>
   );
 }
@@ -52,12 +106,21 @@ function getDailyIndex(): number {
   return now.getFullYear() * 366 + now.getMonth() * 31 + now.getDate();
 }
 
+const QUICK_TOOLS = [
+  { id: 1, label: 'Zikirmatik', icon: 'radio-button-on', color: '#1B6B4A', route: '/tools/zikirmatik' },
+  { id: 2, label: 'Kıble', icon: 'compass', color: '#C9A84C', route: '/tools/qibla' },
+  { id: 3, label: 'Kaza', icon: 'checkmark-circle', color: '#3A7BD5', route: '/tools/kaza-tracker' },
+  { id: 4, label: 'Ayetler', icon: 'book', color: '#5C4033', route: '/tools/ayet-discovery' },
+];
+
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { C } = useTheme();
   const [prayerTimes, setPrayerTimes] = useState<DailyPrayerTimes | null>(null);
   const [nextPrayer, setNextPrayer] = useState<{ name: string; time: string; countdown: string } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [dailyRecord, setDailyRecord] = useState<DailyPrayerRecord | null>(null);
 
   const greeting = getGreeting();
   const dayIndex = getDailyIndex();
@@ -75,44 +138,57 @@ export default function HomeScreen() {
     }
   }, []);
 
+  const loadDailyPrayers = useCallback(async () => {
+    const record = await getTodayPrayers();
+    setDailyRecord(record);
+  }, []);
+
   useEffect(() => {
     loadPrayerTimes();
+    loadDailyPrayers();
     const interval = setInterval(() => {
       if (prayerTimes) setNextPrayer(getNextPrayer(prayerTimes));
     }, 60000);
     return () => clearInterval(interval);
-  }, [loadPrayerTimes, prayerTimes]);
+  }, [loadPrayerTimes, loadDailyPrayers, prayerTimes]);
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await loadPrayerTimes();
+    await Promise.all([loadPrayerTimes(), loadDailyPrayers()]);
     setRefreshing(false);
+  };
+
+  const handleTogglePrayer = async (key: PrayerKey, current: boolean) => {
+    const updated = await togglePrayer(key, !current);
+    setDailyRecord(updated);
   };
 
   const prayerList = prayerTimes ? getPrayerList(prayerTimes) : [];
   const now = new Date();
   const currentMins = now.getHours() * 60 + now.getMinutes();
+  const completedCount = dailyRecord ? getCompletedCount(dailyRecord) : 0;
+  const totalPrayers = DAILY_PRAYER_LIST.length;
 
   return (
     <ScrollView
-      style={[styles.container, { paddingTop: insets.top }]}
+      style={{ flex: 1, backgroundColor: C.background, paddingTop: insets.top }}
       showsVerticalScrollIndicator={false}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.primary} />}
     >
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerLeft}>
-          <Text style={styles.appName}>Islamimate</Text>
-          <Text style={styles.greeting}>{greeting.icon} {greeting.title}</Text>
-          <Text style={styles.greetingSub}>{greeting.sub}</Text>
+          <Text style={[styles.appName, { color: C.gold }]}>Islamimate</Text>
+          <Text style={[styles.greeting, { color: C.text }]}>{greeting.icon} {greeting.title}</Text>
+          <Text style={[styles.greetingSub, { color: C.textMuted }]}>{greeting.sub}</Text>
         </View>
-        <TouchableOpacity style={styles.settingsBtn} onPress={() => router.push('/settings')}>
-          <Ionicons name="settings-outline" size={22} color={Colors.primary} />
+        <TouchableOpacity style={[styles.settingsBtn, { backgroundColor: C.card, ...Shadow.sm }]} onPress={() => router.push('/settings')}>
+          <Ionicons name="settings-outline" size={22} color={C.primary} />
         </TouchableOpacity>
       </View>
 
       {/* Prayer Countdown Card */}
-      <View style={styles.prayerCard}>
+      <View style={[styles.prayerCard, { backgroundColor: C.primary }]}>
         <GeometricPattern />
         <View style={styles.prayerCardContent}>
           <View style={styles.prayerLeft}>
@@ -123,7 +199,7 @@ export default function HomeScreen() {
           <View style={styles.prayerRight}>
             <Ionicons name="time-outline" size={20} color="rgba(255,255,255,0.8)" />
             <Text style={styles.countdownLabel}>Kalan Süre</Text>
-            <Text style={styles.countdown}>{nextPrayer?.countdown ?? '...'}</Text>
+            <Text style={[styles.countdown, { color: C.goldLight }]}>{nextPrayer?.countdown ?? '...'}</Text>
           </View>
         </View>
         {/* Prayer Times Row */}
@@ -134,50 +210,115 @@ export default function HomeScreen() {
                prayerList.findIndex(pp => pp.minutes > currentMins) > prayerList.indexOf(p));
             return (
               <View key={p.name} style={[styles.prayerTimeItem, isActive && styles.prayerTimeItemActive]}>
-                <Text style={[styles.prayerTimeName, isActive && styles.prayerTimeNameActive]}>{p.displayName}</Text>
-                <Text style={[styles.prayerTimeValue, isActive && styles.prayerTimeValueActive]}>{p.time}</Text>
+                <Text style={[styles.prayerTimeName, isActive && { color: C.goldLight, fontWeight: '700' }]}>{p.displayName}</Text>
+                <Text style={[styles.prayerTimeValue, isActive && { color: '#fff' }]}>{p.time}</Text>
               </View>
             );
           })}
         </View>
       </View>
 
+      {/* Daily Prayer Tracker */}
+      <View style={[styles.trackerCard, { backgroundColor: C.card, borderColor: C.border }]}>
+        <View style={styles.trackerHeader}>
+          <View>
+            <Text style={[styles.trackerTitle, { color: C.text }]}>Günlük Namazlarım</Text>
+            <Text style={[styles.trackerSubtitle, { color: C.textMuted }]}>
+              {completedCount}/{totalPrayers} namaz kılındı
+            </Text>
+          </View>
+          <View style={styles.progressRingWrapper}>
+            <PrayerProgressRing
+              completed={completedCount}
+              total={totalPrayers}
+              size={62}
+              primaryColor={C.primary}
+              goldColor={C.gold}
+            />
+            <View style={styles.ringCenter}>
+              <Text style={[styles.ringCount, { color: C.gold }]}>{completedCount}</Text>
+              <Text style={[styles.ringTotal, { color: C.textMuted }]}>/{totalPrayers}</Text>
+            </View>
+          </View>
+        </View>
+
+        <View style={styles.prayerCheckList}>
+          {DAILY_PRAYER_LIST.map((prayer, idx) => {
+            const isChecked = dailyRecord?.prayers[prayer.key] ?? false;
+            return (
+              <TouchableOpacity
+                key={prayer.key}
+                style={[
+                  styles.prayerCheckItem,
+                  idx < DAILY_PRAYER_LIST.length - 1 && { borderBottomWidth: 1, borderBottomColor: C.divider },
+                ]}
+                onPress={() => handleTogglePrayer(prayer.key, isChecked)}
+                activeOpacity={0.7}
+              >
+                <Text style={styles.prayerCheckIcon}>{prayer.icon}</Text>
+                <View style={styles.prayerCheckInfo}>
+                  <Text style={[styles.prayerCheckLabel, { color: C.text }, isChecked && { color: C.textMuted, textDecorationLine: 'line-through' }]}>
+                    {prayer.label}
+                  </Text>
+                  <Text style={[styles.prayerCheckArabic, { color: C.textMuted }]}>{prayer.arabic}</Text>
+                </View>
+                <View style={[
+                  styles.checkbox,
+                  { borderColor: C.border },
+                  isChecked && { backgroundColor: C.primary, borderColor: C.primary },
+                ]}>
+                  {isChecked && <Ionicons name="checkmark" size={14} color="#fff" />}
+                </View>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        {completedCount === totalPrayers && (
+          <View style={[styles.allDoneBanner, { backgroundColor: C.primaryBg }]}>
+            <Text style={[styles.allDoneText, { color: C.primary }]}>
+              🎉 Maşallah! Bugünün tüm namazları kılındı
+            </Text>
+          </View>
+        )}
+      </View>
+
       {/* Daily Cards */}
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Günün Rehberi</Text>
+        <Text style={[styles.sectionTitle, { color: C.text }]}>Günün Rehberi</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalScroll}>
           {/* Günün İsmi */}
-          <TouchableOpacity style={[styles.dailyCard, styles.nameCard]}>
-            <View style={styles.dailyCardBadge}>
+          <TouchableOpacity style={[styles.dailyCard, { backgroundColor: C.primary }]}>
+            <View style={[styles.dailyCardBadge, { backgroundColor: 'rgba(255,255,255,0.2)' }]}>
               <Text style={styles.dailyCardBadgeText}>Günün İsmi</Text>
             </View>
-            <Text style={styles.nameArabic}>{todayName.arabic}</Text>
+            <Text style={[styles.nameArabic, { color: C.goldLight }]}>{todayName.arabic}</Text>
             <Text style={styles.nameTurkish}>{todayName.turkish}</Text>
-            <Text style={styles.nameMeaning}>{todayName.meaning}</Text>
+            <Text style={[styles.nameMeaning, { color: C.goldLight }]}>{todayName.meaning}</Text>
             <Text style={styles.nameDesc} numberOfLines={3}>{todayName.description}</Text>
           </TouchableOpacity>
 
           {/* Günün Duası */}
-          <TouchableOpacity style={[styles.dailyCard, styles.duaCard]}>
-            <View style={[styles.dailyCardBadge, styles.duaBadge]}>
+          <TouchableOpacity style={[styles.dailyCard, { backgroundColor: C.primaryDark }]}>
+            <View style={[styles.dailyCardBadge, { backgroundColor: 'rgba(255,255,255,0.15)' }]}>
               <Text style={styles.dailyCardBadgeText}>Günün Duası</Text>
             </View>
-            <Text style={styles.duaArabic}>{todayDua.arabic}</Text>
+            <Text style={[styles.duaArabic, { color: C.goldLight }]}>{todayDua.arabic}</Text>
             <Text style={styles.duaTurkish}>{todayDua.turkish}</Text>
             <View style={styles.duaWhenBadge}>
-              <Ionicons name="time-outline" size={12} color={Colors.gold} />
-              <Text style={styles.duaWhen}>{todayDua.when}</Text>
+              <Ionicons name="time-outline" size={12} color={C.gold} />
+              <Text style={[styles.duaWhen, { color: C.goldLight }]}>{todayDua.when}</Text>
             </View>
           </TouchableOpacity>
 
           {/* Günlük Bilgi */}
-          <TouchableOpacity style={[styles.dailyCard, styles.factCard]}>
-            <View style={[styles.dailyCardBadge, styles.factBadge]}>
-              <Text style={styles.dailyCardBadgeText}>Günlük Bilgi</Text>
+          <TouchableOpacity style={[styles.dailyCard, { backgroundColor: C.card, borderWidth: 1, borderColor: C.border }]}>
+            <View style={[styles.dailyCardBadge, { backgroundColor: C.green50 }]}>
+              <Text style={[styles.dailyCardBadgeText, { color: C.primary }]}>Günlük Bilgi</Text>
             </View>
-            <Text style={styles.factCategory}>{todayFact.category}</Text>
-            <Text style={styles.factTitle}>{todayFact.title}</Text>
-            <Text style={styles.factContent}>{todayFact.content}</Text>
+            <Text style={[styles.factCategory, { color: C.primary }]}>{todayFact.category}</Text>
+            <Text style={[styles.factTitle, { color: C.text }]}>{todayFact.title}</Text>
+            <Text style={[styles.factContent, { color: C.textLight }]}>{todayFact.content}</Text>
           </TouchableOpacity>
         </ScrollView>
       </View>
@@ -185,9 +326,9 @@ export default function HomeScreen() {
       {/* Quick Tools */}
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>Hızlı Erişim</Text>
+          <Text style={[styles.sectionTitle, { color: C.text }]}>Hızlı Erişim</Text>
           <TouchableOpacity onPress={() => router.push('/(tabs)/tools')}>
-            <Text style={styles.seeAll}>Tümü →</Text>
+            <Text style={[styles.seeAll, { color: C.primary }]}>Tümü →</Text>
           </TouchableOpacity>
         </View>
         <View style={styles.quickTools}>
@@ -197,27 +338,43 @@ export default function HomeScreen() {
               style={styles.quickTool}
               onPress={() => router.push(tool.route as never)}
             >
-              <View style={[styles.quickToolIcon, { backgroundColor: tool.color }]}>
+              <View style={[styles.quickToolIcon, { backgroundColor: tool.color }, Shadow.sm]}>
                 <Ionicons name={tool.icon as keyof typeof Ionicons.glyphMap} size={24} color="#fff" />
               </View>
-              <Text style={styles.quickToolLabel}>{tool.label}</Text>
+              <Text style={[styles.quickToolLabel, { color: C.textLight }]}>{tool.label}</Text>
             </TouchableOpacity>
           ))}
         </View>
       </View>
 
       {/* Hacı AI Banner */}
-      <TouchableOpacity style={styles.aiBanner} onPress={() => router.push('/haci-ai')}>
+      <TouchableOpacity
+        style={[styles.aiBanner, { backgroundColor: C.card, borderColor: C.gold }]}
+        onPress={() => router.push('/haci-ai')}
+      >
         <View style={styles.aiBannerContent}>
-          <View style={styles.aiIconWrapper}>
-            <Ionicons name="sparkles" size={28} color={Colors.gold} />
+          <View style={[styles.aiIconWrapper, { backgroundColor: C.goldBg }]}>
+            <Ionicons name="sparkles" size={28} color={C.gold} />
           </View>
           <View style={styles.aiBannerText}>
-            <Text style={styles.aiBannerTitle}>Hacı AI</Text>
-            <Text style={styles.aiBannerSub}>İslami sorularınız için yapay zeka asistanı</Text>
+            <Text style={[styles.aiBannerTitle, { color: C.text }]}>Hacı AI</Text>
+            <Text style={[styles.aiBannerSub, { color: C.textMuted }]}>İslami sorularınız için yapay zeka asistanı</Text>
           </View>
-          <Ionicons name="chevron-forward" size={20} color={Colors.primary} />
+          <Ionicons name="chevron-forward" size={20} color={C.primary} />
         </View>
+      </TouchableOpacity>
+
+      {/* Premium Banner */}
+      <TouchableOpacity
+        style={[styles.premiumBanner, { backgroundColor: C.goldBg, borderColor: C.gold }]}
+        onPress={() => router.push('/premium')}
+      >
+        <Text style={styles.premiumStar}>✨</Text>
+        <View style={styles.premiumText}>
+          <Text style={[styles.premiumTitle, { color: C.goldDark }]}>Premium&apos;a Geç</Text>
+          <Text style={[styles.premiumSub, { color: C.textMuted }]}>Özel temalar, sınırsız AI ve daha fazlası</Text>
+        </View>
+        <Ionicons name="arrow-forward-circle" size={26} color={C.gold} />
       </TouchableOpacity>
 
       <View style={{ height: 20 }} />
@@ -225,18 +382,7 @@ export default function HomeScreen() {
   );
 }
 
-const QUICK_TOOLS = [
-  { id: 1, label: 'Zikirmatik', icon: 'radio-button-on', color: Colors.primary, route: '/tools/zikirmatik' },
-  { id: 2, label: 'Kıble', icon: 'compass', color: Colors.gold, route: '/tools/qibla' },
-  { id: 3, label: 'Kaza', icon: 'checkmark-circle', color: '#3A7BD5', route: '/tools/kaza-tracker' },
-  { id: 4, label: 'Ayetler', icon: 'book', color: '#5C4033', route: '/tools/ayet-discovery' },
-];
-
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -245,12 +391,9 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 8,
   },
-  headerLeft: {
-    flex: 1,
-  },
+  headerLeft: { flex: 1 },
   appName: {
     fontSize: 13,
-    color: Colors.gold,
     fontWeight: '700',
     letterSpacing: 1.5,
     textTransform: 'uppercase',
@@ -259,26 +402,19 @@ const styles = StyleSheet.create({
   greeting: {
     fontSize: 22,
     fontWeight: '700',
-    color: Colors.text,
     marginBottom: 2,
   },
-  greetingSub: {
-    fontSize: 13,
-    color: Colors.textMuted,
-  },
+  greetingSub: { fontSize: 13 },
   settingsBtn: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: Colors.card,
     alignItems: 'center',
     justifyContent: 'center',
-    ...Shadow.sm,
   },
   prayerCard: {
     marginHorizontal: 20,
     marginTop: 16,
-    backgroundColor: Colors.primary,
     borderRadius: 20,
     overflow: 'hidden',
     ...Shadow.lg,
@@ -321,7 +457,6 @@ const styles = StyleSheet.create({
   countdown: {
     fontSize: 15,
     fontWeight: '700',
-    color: Colors.goldLight,
   },
   prayerRow: {
     flexDirection: 'row',
@@ -344,17 +479,82 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     marginBottom: 2,
   },
-  prayerTimeNameActive: {
-    color: Colors.goldLight,
-    fontWeight: '700',
-  },
   prayerTimeValue: {
     fontSize: 12,
     color: 'rgba(255,255,255,0.85)',
     fontWeight: '600',
   },
-  prayerTimeValueActive: {
-    color: '#fff',
+  // Tracker
+  trackerCard: {
+    marginHorizontal: 20,
+    marginTop: 16,
+    borderRadius: 20,
+    borderWidth: 1,
+    overflow: 'hidden',
+    ...Shadow.sm,
+  },
+  trackerHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: 16,
+    paddingBottom: 12,
+  },
+  trackerTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  trackerSubtitle: {
+    fontSize: 12,
+    marginTop: 2,
+  },
+  progressRingWrapper: {
+    width: 62,
+    height: 62,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ringCenter: {
+    position: 'absolute',
+    flexDirection: 'row',
+    alignItems: 'baseline',
+  },
+  ringCount: {
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  ringTotal: {
+    fontSize: 10,
+    fontWeight: '600',
+  },
+  prayerCheckList: {},
+  prayerCheckItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    gap: 12,
+  },
+  prayerCheckIcon: { fontSize: 18, width: 24, textAlign: 'center' },
+  prayerCheckInfo: { flex: 1 },
+  prayerCheckLabel: { fontSize: 14, fontWeight: '600' },
+  prayerCheckArabic: { fontSize: 11, marginTop: 1 },
+  checkbox: {
+    width: 24,
+    height: 24,
+    borderRadius: 7,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  allDonebanner: {},
+  allDoneText: { fontSize: 13, fontWeight: '600', textAlign: 'center' },
+  allDoneBanner: {
+    margin: 12,
+    marginTop: 0,
+    padding: 10,
+    borderRadius: 10,
+    alignItems: 'center',
   },
   section: {
     marginTop: 24,
@@ -369,12 +569,10 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 18,
     fontWeight: '700',
-    color: Colors.text,
     marginBottom: 14,
   },
   seeAll: {
     fontSize: 13,
-    color: Colors.primary,
     fontWeight: '600',
     marginBottom: 14,
   },
@@ -388,30 +586,12 @@ const styles = StyleSheet.create({
     padding: 20,
     ...Shadow.md,
   },
-  nameCard: {
-    backgroundColor: Colors.primary,
-  },
-  duaCard: {
-    backgroundColor: Colors.primaryDark,
-  },
-  factCard: {
-    backgroundColor: Colors.card,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
   dailyCardBadge: {
     alignSelf: 'flex-start',
-    backgroundColor: 'rgba(255,255,255,0.2)',
     borderRadius: 20,
     paddingHorizontal: 10,
     paddingVertical: 3,
     marginBottom: 12,
-  },
-  duaBadge: {
-    backgroundColor: 'rgba(255,255,255,0.15)',
-  },
-  factBadge: {
-    backgroundColor: Colors.green50,
   },
   dailyCardBadgeText: {
     fontSize: 11,
@@ -421,7 +601,6 @@ const styles = StyleSheet.create({
   },
   nameArabic: {
     fontSize: 28,
-    color: Colors.goldLight,
     fontWeight: '700',
     textAlign: 'right',
     marginBottom: 6,
@@ -434,7 +613,6 @@ const styles = StyleSheet.create({
   },
   nameMeaning: {
     fontSize: 14,
-    color: Colors.goldLight,
     fontWeight: '600',
     marginBottom: 8,
   },
@@ -445,7 +623,6 @@ const styles = StyleSheet.create({
   },
   duaArabic: {
     fontSize: 18,
-    color: Colors.goldLight,
     fontWeight: '500',
     textAlign: 'right',
     marginBottom: 10,
@@ -464,12 +641,10 @@ const styles = StyleSheet.create({
   },
   duaWhen: {
     fontSize: 11,
-    color: Colors.goldLight,
     fontWeight: '500',
   },
   factCategory: {
     fontSize: 11,
-    color: Colors.primary,
     fontWeight: '700',
     letterSpacing: 0.5,
     textTransform: 'uppercase',
@@ -478,12 +653,10 @@ const styles = StyleSheet.create({
   factTitle: {
     fontSize: 18,
     fontWeight: '700',
-    color: Colors.text,
     marginBottom: 8,
   },
   factContent: {
     fontSize: 13,
-    color: Colors.textLight,
     lineHeight: 20,
   },
   quickTools: {
@@ -500,20 +673,16 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    ...Shadow.sm,
   },
   quickToolLabel: {
     fontSize: 11,
-    color: Colors.textLight,
     fontWeight: '600',
   },
   aiBanner: {
     marginHorizontal: 20,
     marginTop: 20,
-    backgroundColor: Colors.card,
     borderRadius: 16,
     borderWidth: 1.5,
-    borderColor: Colors.gold,
     ...Shadow.sm,
   },
   aiBannerContent: {
@@ -526,21 +695,29 @@ const styles = StyleSheet.create({
     width: 50,
     height: 50,
     borderRadius: 14,
-    backgroundColor: Colors.goldBg,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  aiBannerText: {
-    flex: 1,
-  },
+  aiBannerText: { flex: 1 },
   aiBannerTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: Colors.text,
     marginBottom: 2,
   },
-  aiBannerSub: {
-    fontSize: 12,
-    color: Colors.textMuted,
+  aiBannerSub: { fontSize: 12 },
+  premiumBanner: {
+    marginHorizontal: 20,
+    marginTop: 14,
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    ...Shadow.sm,
   },
+  premiumStar: { fontSize: 26 },
+  premiumText: { flex: 1 },
+  premiumTitle: { fontSize: 15, fontWeight: '700' },
+  premiumSub: { fontSize: 12, marginTop: 2 },
 });

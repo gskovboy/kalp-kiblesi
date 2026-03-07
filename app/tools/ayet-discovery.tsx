@@ -164,7 +164,7 @@ export default function AyetDiscoveryScreen() {
         <Text style={styles.resultsText}>
           {filteredVerses.length} ayet listeleniyor
         </Text>
-        <Text style={styles.orderNote}>Kur'an sırasına göre</Text>
+        <Text style={styles.orderNote}>Kur&apos;an sırasına göre</Text>
       </View>
 
       {/* Verse Cards */}
@@ -179,7 +179,7 @@ export default function AyetDiscoveryScreen() {
             <Ionicons name="search-outline" size={48} color={Colors.textMuted} />
             <Text style={styles.emptyTitle}>Sonuç bulunamadı</Text>
             <Text style={styles.emptySubtitle}>
-              "{searchQuery}" için ayet bulunamadı.{'\n'}Farklı bir kelime deneyin.
+              &quot;{searchQuery}&quot; için ayet bulunamadı.{'\n'}Farklı bir kelime deneyin.
             </Text>
           </View>
         }
