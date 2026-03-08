@@ -403,7 +403,7 @@ export default function SettingsScreen() {
 
         {/* App Info */}
         <View style={s.appInfo}>
-          <Text style={s.appInfoTitle}>Islamimate</Text>
+          <Text style={s.appInfoTitle}>NurYolu</Text>
           <Text style={s.appInfoVersion}>Versiyon 1.0.0</Text>
           <Text style={s.appInfoQuote}>بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ</Text>
         </View>

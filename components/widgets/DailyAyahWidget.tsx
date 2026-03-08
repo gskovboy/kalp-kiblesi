@@ -57,7 +57,7 @@ export default function DailyAyahWidget() {
   const handleShare = async () => {
     try {
       await Share.share({
-        message: `${verse.arabic}\n\n${verse.turkish}\n\n\u2014 ${verse.surah} Suresi, Ayet ${verse.ayah}\n\nIslamimate`,
+        message: `${verse.arabic}\n\n${verse.turkish}\n\n\u2014 ${verse.surah} Suresi, Ayet ${verse.ayah}\n\nNurYolu`,
       });
     } catch {
       // Silent fail

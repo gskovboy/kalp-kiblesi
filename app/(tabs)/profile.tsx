@@ -812,7 +812,7 @@ export default function ProfileScreen() {
 
         {/* ── App Info Footer ── */}
         <View style={styles.appInfoFooter}>
-          <Text style={[styles.appInfoTitle, { color: C.primary }]}>Islamimate</Text>
+          <Text style={[styles.appInfoTitle, { color: C.primary }]}>NurYolu</Text>
           <Text style={[styles.appInfoVersion, { color: C.textMuted }]}>v1.0 • {frameAccent.themeLabel} Tema</Text>
           <Text style={[styles.appInfoArabic, { color: C.gold }]}>بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ</Text>
         </View>

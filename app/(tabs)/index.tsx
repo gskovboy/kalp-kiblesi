@@ -215,7 +215,7 @@ export default function HomeScreen() {
         {/* Header */}
         <View style={styles.header}>
           <View style={styles.headerLeft}>
-            <Text style={[styles.appName, { color: C.gold }]}>Islamimate</Text>
+            <Text style={[styles.appName, { color: C.gold }]}>NurYolu</Text>
             <Text style={[styles.greeting, { color: C.text }]}>
               {greeting.icon}{' '}
               {userName ? `${greeting.title}, ${userName}` : greeting.title}
@@ -349,7 +349,7 @@ export default function HomeScreen() {
                 </View>
                 <TouchableOpacity
                   style={styles.cardShareBtn}
-                  onPress={() => Share.share({ message: `${todayName.arabic}\n${todayName.turkish} — ${todayName.meaning}\n\n${todayName.description}\n\nIslamimate` })}
+                  onPress={() => Share.share({ message: `${todayName.arabic}\n${todayName.turkish} — ${todayName.meaning}\n\n${todayName.description}\n\nNurYolu` })}
                   activeOpacity={0.7}
                 >
                   <Ionicons name="share-outline" size={16} color="rgba(255,255,255,0.8)" />
@@ -369,7 +369,7 @@ export default function HomeScreen() {
                 </View>
                 <TouchableOpacity
                   style={styles.cardShareBtn}
-                  onPress={() => Share.share({ message: `${todayDua.title}\n\n${todayDua.arabic}\n\n${todayDua.turkish}\n\n${todayDua.when}\n\nIslamimate` })}
+                  onPress={() => Share.share({ message: `${todayDua.title}\n\n${todayDua.arabic}\n\n${todayDua.turkish}\n\n${todayDua.when}\n\nNurYolu` })}
                   activeOpacity={0.7}
                 >
                   <Ionicons name="share-outline" size={16} color="rgba(255,255,255,0.7)" />
@@ -391,7 +391,7 @@ export default function HomeScreen() {
                 </View>
                 <TouchableOpacity
                   style={styles.cardShareBtn}
-                  onPress={() => Share.share({ message: `${todayFact.title}\n\n${todayFact.content}\n\nIslamimate` })}
+                  onPress={() => Share.share({ message: `${todayFact.title}\n\n${todayFact.content}\n\nNurYolu` })}
                   activeOpacity={0.7}
                 >
                   <Ionicons name="share-outline" size={16} color="rgba(255,255,255,0.8)" />

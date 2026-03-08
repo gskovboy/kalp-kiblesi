@@ -125,7 +125,7 @@ function ShareModal({
   const handleShare = async () => {
     if (!verse) return;
     await Share.share({
-      message: `"${verse.turkish}"\n\n${verse.arabic}\n\n📖 ${surahName} Suresi, ${verse.number}. Ayet\n\n#Kuran #İslam #Islamimate`,
+      message: `"${verse.turkish}"\n\n${verse.arabic}\n\n📖 ${surahName} Suresi, ${verse.number}. Ayet\n\n#Kuran #İslam #NurYolu`,
     }).catch(() => {});
     onClose();
   };

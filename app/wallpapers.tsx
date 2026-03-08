@@ -190,7 +190,7 @@ function PreviewModal({
     if (!item) return;
     try {
       await Share.share({
-        message: `${item.title} - İslami Duvar Kağıdı 🌙\n\nIslamimate uygulamasından:\n${item.url}`,
+        message: `${item.title} - İslami Duvar Kağıdı 🌙\n\nNurYolu uygulamasından:\n${item.url}`,
         url: item.url,
         title: item.title,
       });

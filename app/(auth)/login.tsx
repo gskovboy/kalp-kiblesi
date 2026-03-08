@@ -65,7 +65,7 @@ export default function LoginScreen() {
           <View style={[styles.logo, { backgroundColor: C.primary }]}>
             <Text style={styles.logoEmoji}>🌙</Text>
           </View>
-          <Text style={[styles.appName, { color: C.text }]}>Islamimate</Text>
+          <Text style={[styles.appName, { color: C.text }]}>NurYolu</Text>
           <Text style={[styles.tagline, { color: C.textMuted }]}>{'Dua Kardeşliği\'ne Katılın'}</Text>
         </View>
 

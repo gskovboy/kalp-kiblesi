@@ -81,7 +81,7 @@ export default function CumaMesajlariScreen() {
   const handleShare = async (message: FridayMessage) => {
     try {
       await Share.share({
-        message: `${message.arabicQuote ? message.arabicQuote + '\n\n' : ''}${message.message}\n\n\u{1F319} Hayirli Cumalar! #CumaMubarek #Islamimate`,
+        message: `${message.arabicQuote ? message.arabicQuote + '\n\n' : ''}${message.message}\n\n\u{1F319} Hayirli Cumalar! #CumaMubarek #NurYolu`,
       });
     } catch {}
   };
@@ -95,7 +95,7 @@ export default function CumaMesajlariScreen() {
   const handleShareCustom = async () => {
     try {
       await Share.share({
-        message: `${customText}\n\n\u{1F319} Hayirli Cumalar! #CumaMubarek #Islamimate`,
+        message: `${customText}\n\n\u{1F319} Hayirli Cumalar! #CumaMubarek #NurYolu`,
       });
     } catch {}
     setCustomModal(false);
