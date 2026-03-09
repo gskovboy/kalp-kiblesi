@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ThemeProvider, useTheme } from '@/contexts/ThemeContext';
+import { SupporterProvider } from '@/contexts/SupporterContext';
 import {
   initializeNotifications,
   setupDhikrNotificationResponseHandler,
@@ -58,7 +59,9 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <ThemeProvider>
-          <AppStack />
+          <SupporterProvider>
+            <AppStack />
+          </SupporterProvider>
         </ThemeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

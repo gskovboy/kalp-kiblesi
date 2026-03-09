@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback } from 'react';
 import {
   View,
   Text,
@@ -7,15 +7,30 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Shadow } from '@/constants/theme';
 import { useTheme } from '@/contexts/ThemeContext';
+import { useSupporter } from '@/contexts/SupporterContext';
+import BannerAd from '@/components/ads/BannerAd';
+import {
+  InterstitialAdOverlay,
+  useInterstitialAd,
+  triggerInterstitialCheck,
+} from '@/components/ads/InterstitialAdOverlay';
 
 export default function ToolsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { C } = useTheme();
+  const { isSupporter } = useSupporter();
+  const { showAd, closeAd } = useInterstitialAd();
+
+  useFocusEffect(
+    useCallback(() => {
+      triggerInterstitialCheck();
+    }, [])
+  );
 
   const TOOLS = [
     {
@@ -102,15 +117,19 @@ export default function ToolsScreen() {
       bg: '#F0EBFB',
       route: '/wallpapers',
     },
-    {
-      id: 'premium',
-      title: "Premium'a Geç",
-      subtitle: 'Özel temalar ve özellikler',
-      icon: 'star-outline' as keyof typeof Ionicons.glyphMap,
-      color: C.gold,
-      bg: C.goldBg,
-      route: '/premium',
-    },
+    ...(isSupporter
+      ? []
+      : [
+          {
+            id: 'supporter',
+            title: 'Reklamları Kaldır',
+            subtitle: 'Destekçi olun · Tek ödeme',
+            icon: 'heart-outline' as keyof typeof Ionicons.glyphMap,
+            color: '#C9A84C',
+            bg: '#FBF4E3',
+            route: '/premium',
+          },
+        ]),
   ];
 
   return (
@@ -154,14 +173,20 @@ export default function ToolsScreen() {
               <Text style={[styles.premiumTitle, { color: C.text }]}>{tool.title}</Text>
               <Text style={[styles.premiumSubtitle, { color: C.textMuted }]}>{tool.subtitle}</Text>
             </View>
-            <View style={[styles.premiumBadge, { backgroundColor: tool.id === 'premium' ? C.gold : '#6B48C8' }]}>
-              <Text style={styles.premiumBadgeText}>{tool.id === 'premium' ? '✨' : 'PRO'}</Text>
+            <View style={[styles.premiumBadge, { backgroundColor: tool.id === 'supporter' ? C.gold : '#6B48C8' }]}>
+              <Text style={styles.premiumBadgeText}>{tool.id === 'supporter' ? '❤' : 'PRO'}</Text>
             </View>
           </TouchableOpacity>
         ))}
 
         <View style={{ height: 20 }} />
       </ScrollView>
+
+      {/* Banner Ad at Bottom */}
+      <BannerAd />
+
+      {/* Interstitial Ad Overlay */}
+      <InterstitialAdOverlay visible={showAd} onClose={closeAd} />
     </View>
   );
 }

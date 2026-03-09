@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const DAILY_PRAYERS_KEY = '@islamimate_daily_prayers';
+const DAILY_PRAYERS_KEY = '@nuryolu_daily_prayers';
 
 export interface DailyPrayerRecord {
   date: string;

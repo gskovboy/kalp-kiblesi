@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { incrementZikirTotal, getZikirTotal } from './spiritualStats';
 
-const DHIKR_NOTIFICATION_KEY = '@islamimate_dhikr_notification_enabled';
+const DHIKR_NOTIFICATION_KEY = '@nuryolu_dhikr_notification_enabled';
 const DHIKR_CATEGORY_ID = 'dhikr_session';
 
 // Configure notification handler

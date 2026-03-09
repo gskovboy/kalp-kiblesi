@@ -8,6 +8,7 @@ import {
   Switch,
   TextInput,
   Alert,
+  ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -15,14 +16,18 @@ import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Shadow } from '@/constants/theme';
 import { useTheme, THEMES, ThemeName } from '@/contexts/ThemeContext';
+import { useSupporter } from '@/contexts/SupporterContext';
 import {
   scheduleDhikrReminder,
   cancelDhikrReminders,
   isDhikrReminderEnabled,
   requestNotificationPermissions,
 } from '@/lib/notifications';
+import BannerAd from '@/components/ads/BannerAd';
 
-const SETTINGS_KEY = '@islamimate_settings';
+const SETTINGS_KEY = '@nuryolu_settings';
+// Migration: also check old key
+const SETTINGS_KEY_OLD = '@islamimate_settings';
 
 interface Settings {
   city: string;
@@ -37,7 +42,7 @@ interface Settings {
 }
 
 const DEFAULT_SETTINGS: Settings = {
-  city: '\u0130stanbul',
+  city: 'İstanbul',
   autoLocation: false,
   azanNotification: true,
   fridayReminder: true,
@@ -56,27 +61,35 @@ export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { C, themeName, setTheme } = useTheme();
+  const { isSupporter, isSupporterLoading, purchaseLifetime, restorePurchases } = useSupporter();
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [cityInput, setCityInput] = useState('');
   const [editingCity, setEditingCity] = useState(false);
+  const [isPurchasing, setIsPurchasing] = useState(false);
 
   useEffect(() => {
-    AsyncStorage.getItem(SETTINGS_KEY).then((val) => {
-      if (val) {
-        try {
-          const saved = JSON.parse(val);
-          setSettings({ ...DEFAULT_SETTINGS, ...saved });
-          setCityInput(saved.city || DEFAULT_SETTINGS.city);
-        } catch {}
-      } else {
-        setCityInput(DEFAULT_SETTINGS.city);
-      }
-    });
-    // Sync dhikr reminder state
+    loadSettings();
     isDhikrReminderEnabled().then((enabled) => {
       setSettings((prev) => ({ ...prev, dhikrReminder: enabled }));
     });
   }, []);
+
+  const loadSettings = async () => {
+    // Try new key first, then migrate from old key
+    let val = await AsyncStorage.getItem(SETTINGS_KEY);
+    if (!val) {
+      val = await AsyncStorage.getItem(SETTINGS_KEY_OLD);
+    }
+    if (val) {
+      try {
+        const saved = JSON.parse(val);
+        setSettings({ ...DEFAULT_SETTINGS, ...saved });
+        setCityInput(saved.city || DEFAULT_SETTINGS.city);
+      } catch {}
+    } else {
+      setCityInput(DEFAULT_SETTINGS.city);
+    }
+  };
 
   const updateSetting = async <K extends keyof Settings>(key: K, value: Settings[K]) => {
     const newSettings = { ...settings, [key]: value };
@@ -92,11 +105,41 @@ export default function SettingsScreen() {
 
   const handleThemeSelect = async (name: ThemeName) => {
     const theme = THEMES[name];
-    if (theme.isPremium) {
+    if (theme.isPremium && !isSupporter) {
       router.push('/premium');
       return;
     }
     await setTheme(name);
+  };
+
+  const handleSupporterPurchase = async () => {
+    try {
+      setIsPurchasing(true);
+      const success = await purchaseLifetime();
+      if (success) {
+        Alert.alert(
+          '🌿 NurYolu Destekçisi Oldunuz!',
+          'Hayırlı olsun! Tüm reklamlar kaldırıldı. Allah kabul etsin! 🤲',
+          [{ text: 'Âmîn' }]
+        );
+      }
+    } catch (err) {
+      Alert.alert('Hata', err instanceof Error ? err.message : 'Satın alma başarısız oldu.');
+    } finally {
+      setIsPurchasing(false);
+    }
+  };
+
+  const handleRestore = async () => {
+    try {
+      setIsPurchasing(true);
+      await restorePurchases();
+      Alert.alert('Başarılı', 'Satın almalarınız geri yüklendi.');
+    } catch {
+      Alert.alert('Hata', 'Geri yükleme başarısız oldu.');
+    } finally {
+      setIsPurchasing(false);
+    }
   };
 
   const s = StyleSheet.create({
@@ -157,7 +200,7 @@ export default function SettingsScreen() {
   });
 
   return (
-    <View style={[s.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+    <View style={[s.container, { paddingTop: insets.top }]}>
       <View style={s.header}>
         <TouchableOpacity style={s.backBtn} onPress={() => router.back()}>
           <Ionicons name="arrow-back" size={22} color={C.text} />
@@ -166,8 +209,10 @@ export default function SettingsScreen() {
         <View style={{ width: 40 }} />
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.scrollContent}>
-
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={[s.scrollContent, { paddingBottom: insets.bottom + 20 }]}
+      >
         {/* 🎨 Theme Section */}
         <View style={s.section}>
           <Text style={s.sectionTitle}>🎨 Tema Değiştir</Text>
@@ -176,6 +221,7 @@ export default function SettingsScreen() {
               {THEME_ORDER.map((name) => {
                 const theme = THEMES[name];
                 const isActive = themeName === name;
+                const isLocked = theme.isPremium && !isSupporter;
                 return (
                   <TouchableOpacity
                     key={name}
@@ -196,7 +242,7 @@ export default function SettingsScreen() {
                     </View>
                     <Text style={s.themeName}>{theme.label}</Text>
                     <Text style={s.themeDesc}>{theme.description}</Text>
-                    {theme.isPremium && (
+                    {isLocked && (
                       <View style={s.themePremiumBadge}>
                         <Text style={s.themePremiumText}>PRO</Text>
                       </View>
@@ -302,8 +348,8 @@ export default function SettingsScreen() {
             <View style={s.divider} />
             <View style={s.settingRow}>
               <View style={s.settingInfo}>
-                <Text style={s.settingLabel}>G{'\u00FC'}nl{'\u00FC'}k Ayet</Text>
-                <Text style={s.settingSubtitle}>Her g{'\u00FC'}n ayet bildirimi</Text>
+                <Text style={s.settingLabel}>Günlük Ayet</Text>
+                <Text style={s.settingSubtitle}>Her gün ayet bildirimi</Text>
               </View>
               <Switch
                 value={settings.dailyVerseNotification}
@@ -315,8 +361,8 @@ export default function SettingsScreen() {
             <View style={s.divider} />
             <View style={s.settingRow}>
               <View style={s.settingInfo}>
-                <Text style={s.settingLabel}>{'\u{1F4FF}'} Zikir Hat{'\u0131'}rlat{'\u0131'}c{'\u0131'}s{'\u0131'}</Text>
-                <Text style={s.settingSubtitle}>Sabah ve ak{'\u015F'}am zikir bildirimi (etkile{'\u015F'}imli)</Text>
+                <Text style={s.settingLabel}>📿 Zikir Hatırlatıcısı</Text>
+                <Text style={s.settingSubtitle}>Sabah ve akşam zikir bildirimi</Text>
               </View>
               <Switch
                 value={settings.dhikrReminder}
@@ -324,7 +370,7 @@ export default function SettingsScreen() {
                   if (v) {
                     const hasPermission = await requestNotificationPermissions();
                     if (!hasPermission) {
-                      Alert.alert('Bildirim \u0130zni', 'Zikir hat\u0131rlat\u0131c\u0131lar\u0131 i\u00E7in bildirim izni gereklidir.');
+                      Alert.alert('Bildirim İzni', 'Zikir hatırlatıcıları için bildirim izni gereklidir.');
                       return;
                     }
                     await scheduleDhikrReminder();
@@ -385,21 +431,55 @@ export default function SettingsScreen() {
           </View>
         </View>
 
-        {/* Premium Banner */}
-        <TouchableOpacity
-          style={[styles.premiumBanner, { borderColor: C.gold, backgroundColor: C.goldBg }]}
-          onPress={() => router.push('/premium')}
-          activeOpacity={0.85}
-        >
-          <View style={[styles.premiumIconWrap, { backgroundColor: C.gold + '22' }]}>
-            <Ionicons name="sparkles" size={24} color={C.gold} />
+        {/* ── Supporter / Remove Ads Section ─────────────────────────────── */}
+        {isSupporter ? (
+          /* NurYolu Destekçisi Badge */
+          <View style={[styles.supporterBadge, { backgroundColor: C.card }]}>
+            <View style={styles.supporterBadgeGlow} />
+            <Text style={styles.supporterFloral}>❁</Text>
+            <View style={styles.supporterBadgeContent}>
+              <Text style={styles.supporterBadgeTitle}>NurYolu Destekçisi</Text>
+              <Text style={[styles.supporterBadgeSub, { color: C.textMuted }]}>
+                Cömertliğiniz için teşekkürler — Allah razı olsun 🤲
+              </Text>
+            </View>
+            <Ionicons name="checkmark-circle" size={24} color="#C9A84C" />
           </View>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.premiumBannerTitle, { color: C.goldDark }]}>Premium&apos;a Geç</Text>
-            <Text style={[styles.premiumBannerSub, { color: C.textMuted }]}>Tüm özelliklere erişin</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={20} color={C.gold} />
-        </TouchableOpacity>
+        ) : (
+          /* Remove Ads / Support Button */
+          <TouchableOpacity
+            style={[styles.removeAdsBanner, isPurchasing && { opacity: 0.7 }]}
+            onPress={handleSupporterPurchase}
+            disabled={isPurchasing || isSupporterLoading}
+            activeOpacity={0.88}
+          >
+            <View style={styles.removeAdsGlow} />
+            <View style={styles.removeAdsIconWrap}>
+              {isPurchasing || isSupporterLoading ? (
+                <ActivityIndicator color="#C9A84C" />
+              ) : (
+                <Ionicons name="heart" size={24} color="#C9A84C" />
+              )}
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.removeAdsBannerTitle}>
+                Reklamları Kaldır – Uygulamayı Destekle
+              </Text>
+              <Text style={styles.removeAdsBannerSub}>
+                Tek seferlik ödeme · Ömür boyu reklamsız
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color="#C9A84C" />
+          </TouchableOpacity>
+        )}
+
+        {!isSupporter && (
+          <TouchableOpacity onPress={handleRestore} style={{ alignSelf: 'center' }} disabled={isPurchasing}>
+            <Text style={{ fontSize: 12, color: C.textMuted, textDecorationLine: 'underline' }}>
+              Satın almaları geri yükle
+            </Text>
+          </TouchableOpacity>
+        )}
 
         {/* App Info */}
         <View style={s.appInfo}>
@@ -408,27 +488,93 @@ export default function SettingsScreen() {
           <Text style={s.appInfoQuote}>بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ</Text>
         </View>
       </ScrollView>
+
+      {/* Banner Ad at bottom */}
+      <BannerAd />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  premiumBanner: {
+  // ── Remove Ads Banner ──────────────────────────────────────────────────
+  removeAdsBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    borderRadius: 18,
+    padding: 16,
+    borderWidth: 2,
+    borderColor: '#C9A84C',
+    backgroundColor: '#1B6B4A',
+    overflow: 'hidden',
+    position: 'relative',
+    // Gold glow shadow
+    shadowColor: '#C9A84C',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.35,
+    shadowRadius: 12,
+    elevation: 8,
+  },
+  removeAdsGlow: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(201,168,76,0.08)',
+    borderRadius: 18,
+  },
+  removeAdsIconWrap: {
+    width: 48,
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: 'rgba(201,168,76,0.15)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(201,168,76,0.3)',
+  },
+  removeAdsBannerTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: '#fff',
+    letterSpacing: 0.2,
+  },
+  removeAdsBannerSub: {
+    fontSize: 12,
+    color: 'rgba(255,255,255,0.75)',
+    marginTop: 2,
+  },
+  // ── Supporter Badge ─────────────────────────────────────────────────────
+  supporterBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    borderRadius: 16,
+    borderRadius: 18,
     padding: 16,
-    borderWidth: 1.5,
-    ...Shadow.sm,
+    borderWidth: 2,
+    borderColor: '#C9A84C',
+    overflow: 'hidden',
+    position: 'relative',
+    shadowColor: '#C9A84C',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.2,
+    shadowRadius: 10,
+    elevation: 6,
   },
-  premiumIconWrap: {
-    width: 46,
-    height: 46,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
+  supporterBadgeGlow: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(201,168,76,0.06)',
   },
-  premiumBannerTitle: { fontSize: 16, fontWeight: '700' },
-  premiumBannerSub: { fontSize: 12, marginTop: 2 },
+  supporterFloral: {
+    fontSize: 28,
+  },
+  supporterBadgeContent: {
+    flex: 1,
+  },
+  supporterBadgeTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#A07830',
+  },
+  supporterBadgeSub: {
+    fontSize: 12,
+    marginTop: 2,
+  },
 });

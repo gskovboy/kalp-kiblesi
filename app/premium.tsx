@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -12,38 +12,40 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Circle, G, Polygon, Path, Defs, LinearGradient, Stop } from 'react-native-svg';
-import { adapty } from 'react-native-adapty';
-import type { AdaptyPaywallProduct } from 'react-native-adapty';
 import { useTheme } from '@/contexts/ThemeContext';
+import { useSupporter } from '@/contexts/SupporterContext';
 import { Shadow } from '@/constants/theme';
-
-const ADAPTY_API_KEY = process.env.EXPO_PUBLIC_ADAPTY_API_KEY ?? '';
-const PLACEMENT_ID = process.env.EXPO_PUBLIC_ADAPTY_PLACEMENT_ID ?? 'default';
 
 const BENEFITS = [
   {
+    icon: 'ban' as const,
+    title: 'Reklamsız Deneyim',
+    subtitle: 'Tüm reklamlar kalıcı olarak kaldırılır',
+    color: '#1B6B4A',
+  },
+  {
     icon: 'sparkles' as const,
-    title: 'Hacı AI Asistanı',
-    subtitle: 'Sınırsız İslami soru & cevap',
+    title: 'Sınırsız Hacı AI',
+    subtitle: 'İslami soru & cevap sınırı olmadan',
     color: '#C9A84C',
   },
   {
     icon: 'color-palette' as const,
-    title: 'Özel Temalar',
-    subtitle: 'Kabe ve Medine premium temaları',
+    title: 'Tüm Premium Temalar',
+    subtitle: 'Kabe ve Medine temaları dahil',
     color: '#8B5CF6',
-  },
-  {
-    icon: 'ban' as const,
-    title: 'Reklamsız Deneyim',
-    subtitle: 'Kesintisiz ibadet ve öğrenme',
-    color: '#EF4444',
   },
   {
     icon: 'location' as const,
     title: 'Gelişmiş Cami Bulucu',
     subtitle: 'Detaylı cami bilgileri ve yol tarifi',
-    color: '#10B981',
+    color: '#3A7BD5',
+  },
+  {
+    icon: 'heart' as const,
+    title: 'Uygulamayı Destekleyin',
+    subtitle: 'Geliştirmeye katkı sağlayın',
+    color: '#D94F4F',
   },
 ];
 
@@ -71,7 +73,6 @@ function GeometricBackground() {
         <Circle cx="200" cy="200" r="60" />
         <Circle cx="200" cy="200" r="30" />
         <Path d="M200,80 L200,320 M80,200 L320,200 M115,115 L285,285 M285,115 L115,285" />
-        <Path d="M200,20 L200,50 M360,110 L330,120 M360,290 L330,270 M200,380 L200,350 M40,290 L70,270 M40,110 L70,120" />
       </G>
       <G stroke="#F0D080" strokeWidth="0.4" fill="none" opacity={0.5}>
         <Circle cx="200" cy="200" r="150" />
@@ -81,180 +82,31 @@ function GeometricBackground() {
   );
 }
 
-function PlanCard({
-  product,
-  isSelected,
-  onSelect,
-  isPopular,
-}: {
-  product: AdaptyPaywallProduct;
-  isSelected: boolean;
-  onSelect: () => void;
-  isPopular: boolean;
-}) {
-  const period = product.subscription?.subscriptionPeriod;
-  const isAnnual = period?.unit === 'year';
-  const price = product.price?.localizedString ?? 'N/A';
-
-  const monthlyPrice = isAnnual && product.price?.amount
-    ? `≈ ${(product.price.amount / 12).toFixed(2)}${product.price.currencySymbol ?? '₺'}/ay`
-    : null;
-
-  return (
-    <TouchableOpacity
-      onPress={onSelect}
-      style={[
-        styles.planCard,
-        isSelected && styles.planCardSelected,
-        isPopular && styles.planCardPopular,
-      ]}
-      activeOpacity={0.8}
-    >
-      {isPopular && (
-        <View style={styles.popularBadge}>
-          <Text style={styles.popularBadgeText}>EN POPÜLER</Text>
-        </View>
-      )}
-      <View style={styles.planCardInner}>
-        <View style={styles.planLeft}>
-          <View style={[styles.planRadio, isSelected && styles.planRadioSelected]}>
-            {isSelected && <View style={styles.planRadioDot} />}
-          </View>
-          <View>
-            <Text style={[styles.planTitle, isSelected && styles.planTitleSelected]}>
-              {isAnnual ? 'Yıllık Plan' : 'Aylık Plan'}
-            </Text>
-            {monthlyPrice && (
-              <Text style={styles.planMonthly}>{monthlyPrice}</Text>
-            )}
-          </View>
-        </View>
-        <View style={styles.planRight}>
-          <Text style={[styles.planPrice, isSelected && styles.planPriceSelected]}>{price}</Text>
-          <Text style={styles.planPeriod}>{isAnnual ? '/ yıl' : '/ ay'}</Text>
-          {isAnnual && (
-            <View style={styles.saveBadge}>
-              <Text style={styles.saveBadgeText}>%50 TASARRUF</Text>
-            </View>
-          )}
-        </View>
-      </View>
-    </TouchableOpacity>
-  );
-}
-
-function FallbackPlanCard({
-  title,
-  price,
-  period,
-  isSelected,
-  onSelect,
-  isPopular,
-  saving,
-  monthlyNote,
-}: {
-  title: string;
-  price: string;
-  period: string;
-  isSelected: boolean;
-  onSelect: () => void;
-  isPopular: boolean;
-  saving?: string;
-  monthlyNote?: string;
-}) {
-  return (
-    <TouchableOpacity
-      onPress={onSelect}
-      style={[styles.planCard, isSelected && styles.planCardSelected, isPopular && styles.planCardPopular]}
-      activeOpacity={0.8}
-    >
-      {isPopular && (
-        <View style={styles.popularBadge}>
-          <Text style={styles.popularBadgeText}>EN POPÜLER</Text>
-        </View>
-      )}
-      <View style={styles.planCardInner}>
-        <View style={styles.planLeft}>
-          <View style={[styles.planRadio, isSelected && styles.planRadioSelected]}>
-            {isSelected && <View style={styles.planRadioDot} />}
-          </View>
-          <View>
-            <Text style={[styles.planTitle, isSelected && styles.planTitleSelected]}>{title}</Text>
-            {monthlyNote && <Text style={styles.planMonthly}>{monthlyNote}</Text>}
-          </View>
-        </View>
-        <View style={styles.planRight}>
-          <Text style={[styles.planPrice, isSelected && styles.planPriceSelected]}>{price}</Text>
-          <Text style={styles.planPeriod}>{period}</Text>
-          {saving && (
-            <View style={styles.saveBadge}>
-              <Text style={styles.saveBadgeText}>{saving}</Text>
-            </View>
-          )}
-        </View>
-      </View>
-    </TouchableOpacity>
-  );
-}
-
 export default function PremiumScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { C } = useTheme();
+  const {
+    isSupporter,
+    isSupporterLoading,
+    lifetimePriceString,
+    purchaseLifetime,
+    restorePurchases,
+  } = useSupporter();
 
-  const [products, setProducts] = useState<AdaptyPaywallProduct[]>([]);
-  const [selectedIndex, setSelectedIndex] = useState(0);
-  const [isLoading, setIsLoading] = useState(true);
   const [isPurchasing, setIsPurchasing] = useState(false);
-  const [usesFallback, setUsesFallback] = useState(false);
-  const [fallbackSelected, setFallbackSelected] = useState<'annual' | 'monthly'>('annual');
-
-  useEffect(() => {
-    initAdapty();
-  }, []);
-
-  const initAdapty = async () => {
-    try {
-      if (ADAPTY_API_KEY) {
-        await adapty.activate(ADAPTY_API_KEY, {
-          __ignoreActivationOnFastRefresh: __DEV__,
-        });
-      }
-      const pw = await adapty.getPaywall(PLACEMENT_ID);
-      const prods = await adapty.getPaywallProducts(pw);
-      setProducts(prods);
-      const annualIdx = prods.findIndex((p) => p.subscription?.subscriptionPeriod?.unit === 'year');
-      setSelectedIndex(annualIdx >= 0 ? annualIdx : 0);
-    } catch {
-      setUsesFallback(true);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const [isRestoring, setIsRestoring] = useState(false);
 
   const handlePurchase = async () => {
-    if (usesFallback) {
-      Alert.alert(
-        '🌟 Premium\'a Geçildi!',
-        'Hayırlı olsun! Premium özelliklerin tamamına erişiminiz açıldı.',
-        [{ text: 'Tamam', onPress: () => router.back() }]
-      );
-      return;
-    }
-
-    if (!products[selectedIndex]) return;
-
     try {
       setIsPurchasing(true);
-      const result = await adapty.makePurchase(products[selectedIndex]);
-      if (result.type === 'success') {
+      const success = await purchaseLifetime();
+      if (success) {
         Alert.alert(
-          '🌟 Premium\'a Geçildi!',
-          'Hayırlı olsun! Premium özelliklerin tamamına erişiminiz açıldı.',
-          [{ text: 'Tamam', onPress: () => router.back() }]
+          '🌿 NurYolu Destekçisi Oldunuz!',
+          'Hayırlı olsun! Tüm reklamlar kaldırıldı ve sınırsız özelliklere erişiminiz açıldı. Allah kabul etsin! 🤲',
+          [{ text: 'Âmîn', onPress: () => router.back() }]
         );
-      } else if (result.type === 'pending') {
-        Alert.alert('Beklemede', 'Satın alma onayınız bekleniyor.');
       }
     } catch (err) {
       Alert.alert('Hata', err instanceof Error ? err.message : 'Satın alma başarısız oldu.');
@@ -265,22 +117,82 @@ export default function PremiumScreen() {
 
   const handleRestore = async () => {
     try {
-      setIsPurchasing(true);
-      await adapty.restorePurchases();
+      setIsRestoring(true);
+      await restorePurchases();
       Alert.alert('Başarılı', 'Satın almalarınız geri yüklendi.');
     } catch {
       Alert.alert('Hata', 'Satın almalar geri yüklenemedi.');
     } finally {
-      setIsPurchasing(false);
+      setIsRestoring(false);
     }
   };
 
+  // ── Supporter Thank-You Screen ──────────────────────────────────────────
+  if (isSupporter) {
+    return (
+      <View style={[styles.container, { backgroundColor: C.background }]}>
+        <View style={styles.hero}>
+          <GeometricBackground />
+          <View style={[styles.heroOverlay, { backgroundColor: '#1B6B4A' }]} />
+          <View style={[styles.heroContent, { paddingTop: insets.top + 12 }]}>
+            <TouchableOpacity style={styles.closeBtn} onPress={() => router.back()}>
+              <Ionicons name="close" size={22} color="rgba(255,255,255,0.9)" />
+            </TouchableOpacity>
+            <View style={styles.heroCenterContent}>
+              <View style={[styles.heroIconRing, { borderColor: 'rgba(201,168,76,0.6)' }]}>
+                <Text style={styles.heroIcon}>🌿</Text>
+              </View>
+              <Text style={styles.heroTitle}>NurYolu Destekçisi</Text>
+              <Text style={styles.heroSubtitle}>
+                Desteğiniz için teşekkürler{'\n'}Allah razı olsun 🤲
+              </Text>
+              <Text style={styles.heroArabic}>جَزَاكَ اللهُ خَيْرًا</Text>
+            </View>
+          </View>
+        </View>
+
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 40 }]}
+        >
+          <View style={[styles.thankYouCard, { backgroundColor: C.card, borderColor: '#C9A84C' }]}>
+            <Text style={styles.thankYouFloral}>❁</Text>
+            <Text style={[styles.thankYouTitle, { color: C.goldDark }]}>
+              Cömertliğiniz için teşekkürler
+            </Text>
+            <Text style={[styles.thankYouText, { color: C.textMuted }]}>
+              Desteğiniz sayesinde NurYolu gelişmeye ve tüm kullanıcılara daha iyi hizmet
+              sunmaya devam edecek. Hayırlı ve bereketli bir yolculuk dileriz.
+            </Text>
+            <Text style={[styles.thankYouQuote, { color: C.gold }]}>
+              بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ
+            </Text>
+          </View>
+
+          <Text style={[styles.sectionTitle, { color: C.text }]}>Aktif Ayrıcalıklarınız</Text>
+          {BENEFITS.map((benefit) => (
+            <View key={benefit.title} style={[styles.benefitRow, { backgroundColor: C.card, borderColor: C.border }]}>
+              <View style={[styles.benefitIcon, { backgroundColor: benefit.color + '20' }]}>
+                <Ionicons name={benefit.icon} size={22} color={benefit.color} />
+              </View>
+              <View style={styles.benefitText}>
+                <Text style={[styles.benefitTitle, { color: C.text }]}>{benefit.title}</Text>
+                <Text style={[styles.benefitSub, { color: C.textMuted }]}>{benefit.subtitle}</Text>
+              </View>
+              <Ionicons name="checkmark-circle" size={22} color={C.success} />
+            </View>
+          ))}
+        </ScrollView>
+      </View>
+    );
+  }
+
+  // ── Purchase Screen ─────────────────────────────────────────────────────
   return (
     <View style={[styles.container, { backgroundColor: C.background }]}>
-      {/* Hero */}
       <View style={styles.hero}>
         <GeometricBackground />
-        <View style={[styles.heroOverlay, { backgroundColor: C.primary }]} />
+        <View style={[styles.heroOverlay, { backgroundColor: '#1B6B4A' }]} />
         <View style={[styles.heroContent, { paddingTop: insets.top + 12 }]}>
           <TouchableOpacity style={styles.closeBtn} onPress={() => router.back()}>
             <Ionicons name="close" size={22} color="rgba(255,255,255,0.9)" />
@@ -289,9 +201,9 @@ export default function PremiumScreen() {
             <View style={styles.heroIconRing}>
               <Text style={styles.heroIcon}>✨</Text>
             </View>
-            <Text style={styles.heroTitle}>Premium&apos;a Geç</Text>
+            <Text style={styles.heroTitle}>Destekçi Olun</Text>
             <Text style={styles.heroSubtitle}>
-              İslami yolculuğunuzu{'\n'}bir üst seviyeye taşıyın
+              Tek seferlik ödeme ile{'\n'}ömür boyu reklamsız deneyim
             </Text>
             <Text style={styles.heroArabic}>بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ</Text>
           </View>
@@ -300,10 +212,9 @@ export default function PremiumScreen() {
 
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 100 }]}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 130 }]}
       >
-        {/* Benefits */}
-        <Text style={[styles.sectionTitle, { color: C.text }]}>Premium Avantajlar</Text>
+        <Text style={[styles.sectionTitle, { color: C.text }]}>Destekçi Ayrıcalıkları</Text>
         {BENEFITS.map((benefit) => (
           <View key={benefit.title} style={[styles.benefitRow, { backgroundColor: C.card, borderColor: C.border }]}>
             <View style={[styles.benefitIcon, { backgroundColor: benefit.color + '20' }]}>
@@ -317,80 +228,71 @@ export default function PremiumScreen() {
           </View>
         ))}
 
-        {/* Plans */}
-        <Text style={[styles.sectionTitle, { color: C.text, marginTop: 28 }]}>Plan Seçin</Text>
+        {/* Price Card */}
+        <View style={[styles.priceCard, { backgroundColor: C.card, borderColor: '#C9A84C' }]}>
+          <View style={styles.priceCardInner}>
+            <View style={styles.lifetimeBadge}>
+              <Text style={styles.lifetimeBadgeText}>KALİCİ · TEK ÖDEME</Text>
+            </View>
+            <Text style={[styles.priceCardTitle, { color: C.text }]}>Ömür Boyu Erişim</Text>
+            <View style={styles.priceRow}>
+              {isSupporterLoading ? (
+                <ActivityIndicator color="#C9A84C" />
+              ) : (
+                <>
+                  <Text style={styles.priceAmount}>{lifetimePriceString}</Text>
+                  <Text style={[styles.pricePeriod, { color: C.textMuted }]}> · bir kez</Text>
+                </>
+              )}
+            </View>
+            <Text style={[styles.priceNote, { color: C.textMuted }]}>
+              Abonelik yok • Tekrar ödeme yok • Ömür boyu geçerli
+            </Text>
+          </View>
+        </View>
 
-        {isLoading ? (
-          <ActivityIndicator color={C.primary} style={{ marginTop: 20 }} />
-        ) : usesFallback ? (
-          <>
-            <FallbackPlanCard
-              title="Yıllık Plan"
-              price="₺299"
-              period="/ yıl"
-              isSelected={fallbackSelected === 'annual'}
-              onSelect={() => setFallbackSelected('annual')}
-              isPopular
-              saving="%50 TASARRUF"
-              monthlyNote="≈ ₺24.9/ay"
-            />
-            <FallbackPlanCard
-              title="Aylık Plan"
-              price="₺49"
-              period="/ ay"
-              isSelected={fallbackSelected === 'monthly'}
-              onSelect={() => setFallbackSelected('monthly')}
-              isPopular={false}
-            />
-          </>
-        ) : (
-          products.map((product, idx) => (
-            <PlanCard
-              key={product.vendorProductId}
-              product={product}
-              isSelected={idx === selectedIndex}
-              onSelect={() => setSelectedIndex(idx)}
-              isPopular={product.subscription?.subscriptionPeriod?.unit === 'year'}
-            />
-          ))
-        )}
-
-        {/* Trust badges */}
         <View style={styles.trustRow}>
-          {['İptal kolayca yapılabilir', '7 gün ücretsiz deneme', 'Güvenli ödeme'].map((txt) => (
+          {['Güvenli ödeme', 'Tekrarsız ödeme', 'Ömür boyu erişim'].map((txt) => (
             <View key={txt} style={styles.trustBadge}>
-              <Ionicons name="shield-checkmark" size={12} color={C.primary} />
+              <Ionicons name="shield-checkmark" size={13} color={C.primary} />
               <Text style={[styles.trustText, { color: C.textMuted }]}>{txt}</Text>
             </View>
           ))}
         </View>
 
-        <TouchableOpacity onPress={handleRestore} disabled={isPurchasing}>
-          <Text style={[styles.restoreText, { color: C.textMuted }]}>Satın almaları geri yükle</Text>
+        <TouchableOpacity onPress={handleRestore} disabled={isRestoring || isPurchasing}>
+          {isRestoring ? (
+            <ActivityIndicator color={C.textMuted} style={{ marginBottom: 16 }} />
+          ) : (
+            <Text style={[styles.restoreText, { color: C.textMuted }]}>
+              Daha önce satın aldıysanız geri yükleyin
+            </Text>
+          )}
         </TouchableOpacity>
-
-        <Text style={[styles.legalText, { color: C.textMuted }]}>
-          Abonelik otomatik olarak yenilenir. İptal için App Store / Play Store ayarlarından aboneliği yönetebilirsiniz.
-        </Text>
       </ScrollView>
 
       {/* CTA */}
       <View style={[styles.ctaContainer, { backgroundColor: C.background, paddingBottom: insets.bottom + 16, borderTopColor: C.border }]}>
         <TouchableOpacity
-          style={[styles.ctaBtn, { backgroundColor: C.primary }, isPurchasing && { opacity: 0.7 }]}
+          style={[styles.ctaBtn, (isPurchasing || isSupporterLoading) && { opacity: 0.7 }]}
           onPress={handlePurchase}
-          disabled={isPurchasing}
+          disabled={isPurchasing || isSupporterLoading}
           activeOpacity={0.9}
         >
           {isPurchasing ? (
             <ActivityIndicator color="#fff" />
           ) : (
             <>
-              <Ionicons name="sparkles" size={20} color="#fff" style={{ marginRight: 8 }} />
-              <Text style={styles.ctaBtnText}>Premium&apos;a Geç</Text>
+              <Ionicons name="heart" size={20} color="#C9A84C" style={{ marginRight: 8 }} />
+              <Text style={styles.ctaBtnText}>
+                Destekçi Ol — {isSupporterLoading ? '...' : lifetimePriceString}
+              </Text>
             </>
           )}
         </TouchableOpacity>
+        <Text style={[styles.legalText, { color: C.textMuted }]}>
+          Tek seferlik ödeme. Otomatik yenileme yoktur. App Store / Play Store üzerinden işlem gerçekleştirilir.
+        </Text>
       </View>
     </View>
   );
@@ -399,13 +301,13 @@ export default function PremiumScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   hero: {
-    height: 280,
+    height: 270,
     overflow: 'hidden',
     position: 'relative',
   },
   heroOverlay: {
     ...StyleSheet.absoluteFillObject,
-    opacity: 0.92,
+    opacity: 0.94,
   },
   heroContent: {
     flex: 1,
@@ -439,28 +341,27 @@ const styles = StyleSheet.create({
   },
   heroIcon: { fontSize: 32 },
   heroTitle: {
-    fontSize: 30,
+    fontSize: 26,
     fontWeight: '800',
     color: '#fff',
-    letterSpacing: 0.5,
+    letterSpacing: 0.3,
     marginBottom: 8,
+    textAlign: 'center',
   },
   heroSubtitle: {
-    fontSize: 15,
+    fontSize: 14,
     color: 'rgba(255,255,255,0.8)',
     textAlign: 'center',
-    lineHeight: 22,
-    marginBottom: 14,
+    lineHeight: 21,
+    marginBottom: 12,
   },
   heroArabic: {
-    fontSize: 16,
+    fontSize: 15,
     color: 'rgba(201,168,76,0.9)',
     fontWeight: '500',
     letterSpacing: 1,
   },
-  scrollContent: {
-    padding: 20,
-  },
+  scrollContent: { padding: 20 },
   sectionTitle: {
     fontSize: 18,
     fontWeight: '800',
@@ -487,132 +388,73 @@ const styles = StyleSheet.create({
   benefitText: { flex: 1 },
   benefitTitle: { fontSize: 15, fontWeight: '700', marginBottom: 2 },
   benefitSub: { fontSize: 12, lineHeight: 18 },
-  planCard: {
-    borderRadius: 18,
-    marginBottom: 12,
+  priceCard: {
+    borderRadius: 20,
+    marginTop: 24,
+    marginBottom: 14,
     borderWidth: 2,
-    borderColor: '#E4DDD0',
-    backgroundColor: '#fff',
     overflow: 'hidden',
-    ...Shadow.sm,
+    ...Shadow.md,
   },
-  planCardSelected: {
-    borderColor: '#C9A84C',
-    backgroundColor: '#FBF4E3',
-  },
-  planCardPopular: {
-    borderColor: '#C9A84C',
-  },
-  popularBadge: {
-    backgroundColor: '#C9A84C',
-    paddingVertical: 6,
+  priceCardInner: {
+    padding: 20,
     alignItems: 'center',
+    gap: 8,
   },
-  popularBadgeText: {
+  lifetimeBadge: {
+    backgroundColor: '#C9A84C',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    marginBottom: 4,
+  },
+  lifetimeBadgeText: {
     fontSize: 10,
     fontWeight: '800',
     color: '#fff',
     letterSpacing: 1.5,
   },
-  planCardInner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: 16,
-  },
-  planLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  planRadio: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 2,
-    borderColor: '#C8C8C8',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  planRadioSelected: {
-    borderColor: '#C9A84C',
-  },
-  planRadioDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: '#C9A84C',
-  },
-  planTitle: {
-    fontSize: 16,
+  priceCardTitle: {
+    fontSize: 18,
     fontWeight: '700',
-    color: '#1C2B2B',
   },
-  planTitleSelected: {
-    color: '#A07830',
+  priceRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
   },
-  planMonthly: {
-    fontSize: 11,
-    color: '#7A9090',
-    marginTop: 2,
-  },
-  planRight: {
-    alignItems: 'flex-end',
-  },
-  planPrice: {
-    fontSize: 22,
+  priceAmount: {
+    fontSize: 36,
     fontWeight: '800',
-    color: '#1C2B2B',
+    color: '#1B6B4A',
   },
-  planPriceSelected: {
-    color: '#A07830',
+  pricePeriod: {
+    fontSize: 14,
+    fontWeight: '500',
   },
-  planPeriod: {
-    fontSize: 11,
-    color: '#7A9090',
-  },
-  saveBadge: {
-    backgroundColor: '#1B6B4A',
-    borderRadius: 6,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    marginTop: 4,
-  },
-  saveBadgeText: {
-    fontSize: 9,
-    fontWeight: '800',
-    color: '#fff',
-    letterSpacing: 0.5,
+  priceNote: {
+    fontSize: 12,
+    textAlign: 'center',
+    lineHeight: 18,
   },
   trustRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 10,
     justifyContent: 'center',
-    marginTop: 20,
-    marginBottom: 16,
+    marginBottom: 18,
   },
   trustBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
   },
-  trustText: {
-    fontSize: 11,
-    fontWeight: '500',
-  },
+  trustText: { fontSize: 11, fontWeight: '500' },
   restoreText: {
     textAlign: 'center',
     fontSize: 13,
     fontWeight: '600',
     textDecorationLine: 'underline',
-    marginBottom: 16,
-  },
-  legalText: {
-    textAlign: 'center',
-    fontSize: 10,
-    lineHeight: 16,
-    paddingHorizontal: 20,
+    marginBottom: 10,
   },
   ctaContainer: {
     position: 'absolute',
@@ -629,12 +471,48 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
+    backgroundColor: '#1B6B4A',
+    borderWidth: 2,
+    borderColor: '#C9A84C',
     ...Shadow.md,
   },
   ctaBtnText: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '800',
     color: '#fff',
     letterSpacing: 0.3,
+  },
+  legalText: {
+    textAlign: 'center',
+    fontSize: 10,
+    lineHeight: 15,
+    paddingHorizontal: 20,
+    marginTop: 8,
+  },
+  thankYouCard: {
+    borderRadius: 20,
+    padding: 24,
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 28,
+    borderWidth: 2,
+    ...Shadow.md,
+  },
+  thankYouFloral: { fontSize: 36 },
+  thankYouTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  thankYouText: {
+    fontSize: 14,
+    textAlign: 'center',
+    lineHeight: 22,
+  },
+  thankYouQuote: {
+    fontSize: 16,
+    fontWeight: '500',
+    letterSpacing: 1,
+    marginTop: 4,
   },
 });

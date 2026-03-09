@@ -144,7 +144,7 @@ function ShareModal({
               <Text style={styles.shareCardArabic}>{verse.arabic}</Text>
               <View style={styles.shareCardDivider} />
               <Text style={styles.shareCardTurkish}>{`"${verse.turkish}"`}</Text>
-              <Text style={styles.shareCardBrand}>islamimate</Text>
+              <Text style={styles.shareCardBrand}>NurYolu</Text>
               <TouchableOpacity style={styles.shareCardBtn} onPress={handleShare}>
                 <Ionicons name="share-outline" size={18} color="#fff" />
                 <Text style={styles.shareCardBtnText}>Paylaş</Text>

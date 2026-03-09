@@ -18,13 +18,15 @@ import { useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
-import { adapty } from 'react-native-adapty';
 import { Shadow } from '@/constants/theme';
 import { useTheme, ThemeName } from '@/contexts/ThemeContext';
+import { useSupporter } from '@/contexts/SupporterContext';
 import { getZikirTotal, getAminTotal } from '@/lib/spiritualStats';
 
-const PROFILE_KEY = '@islamimate_profile';
-const SETTINGS_KEY = '@islamimate_settings';
+const PROFILE_KEY = '@nuryolu_profile';
+const PROFILE_KEY_OLD = '@islamimate_profile';
+const SETTINGS_KEY = '@nuryolu_settings';
+const SETTINGS_KEY_OLD = '@islamimate_settings';
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 interface UserProfile {
@@ -49,8 +51,8 @@ const COMPARISON_FEATURES = [
   { label: 'Reklamsız Deneyim', free: false, premium: true },
   { label: 'Tüm Temalar', free: false, premium: true },
   { label: 'Sınırsız Hacı AI', free: false, premium: true },
-  { label: 'Cuma Mesajları', free: false, premium: true },
-  { label: 'Gelişmiş Cami Bulucu', free: false, premium: true },
+  { label: 'Cuma Mesajları', free: true, premium: true },
+  { label: 'Tek Seferlik Ödeme', free: false, premium: true },
 ];
 
 // ───────────────────────────────────────────────────────
@@ -212,7 +214,7 @@ function MembershipCard({
       <View style={[styles.membershipHeader, { backgroundColor: isPremium ? C.gold + '15' : C.primaryBg }]}>
         <Text style={styles.membershipHeaderIcon}>{isPremium ? '✨' : '⭐'}</Text>
         <Text style={[styles.membershipHeaderTitle, { color: isPremium ? C.goldDark : C.primary }]}>
-          {isPremium ? 'Ayrıcalıklarınız' : 'Neden Premium?'}
+          {isPremium ? 'Destekçi Ayrıcalıkları' : 'Destekçi Avantajları'}
         </Text>
       </View>
 
@@ -224,7 +226,7 @@ function MembershipCard({
         </Text>
         <View style={{ flex: 1, alignItems: 'center', overflow: 'hidden', position: 'relative' }}>
           <Text style={[styles.tableHeaderLabel, { color: C.gold, fontWeight: '800' }]}>
-            Premium
+            Destekçi
           </Text>
           {/* Shimmer overlay on Premium column header */}
           <Animated.View
@@ -283,15 +285,15 @@ function MembershipCard({
           onPress={onUpgrade}
           activeOpacity={0.85}
         >
-          <Ionicons name="sparkles" size={18} color="#fff" style={{ marginRight: 6 }} />
-          <Text style={styles.membershipCTAText}>Premium&apos;a Geç</Text>
+          <Ionicons name="heart" size={18} color="#fff" style={{ marginRight: 6 }} />
+          <Text style={styles.membershipCTAText}>Destekçi Ol</Text>
         </TouchableOpacity>
       )}
       {isPremium && (
         <View style={[styles.premiumActiveBar, { backgroundColor: C.gold + '15' }]}>
           <Ionicons name="shield-checkmark" size={16} color={C.gold} />
           <Text style={[styles.premiumActiveText, { color: C.goldDark }]}>
-            Tüm özelliklere erişiminiz var
+            NurYolu Destekçisi · Teşekkürler 🤲
           </Text>
         </View>
       )}
@@ -537,10 +539,10 @@ export default function ProfileScreen() {
   const router = useRouter();
   const { C, themeName, isDark } = useTheme();
 
+  const { isSupporter: isPremium } = useSupporter();
   const [profile, setProfile] = useState<UserProfile>(DEFAULT_PROFILE);
   const [zikirTotal, setZikirTotal] = useState(0);
   const [aminTotal, setAminTotal] = useState(0);
-  const [isPremium, setIsPremium] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
   const [showSuccessToast, setShowSuccessToast] = useState(false);
   const [locationMode, setLocationMode] = useState<'manual' | 'automatic'>('manual');
@@ -549,24 +551,11 @@ export default function ProfileScreen() {
   const successOpacity = useRef(new Animated.Value(0)).current;
   const successScale = useRef(new Animated.Value(0.5)).current;
 
-  // Load profile data and check premium status
+  // Load profile data
   useEffect(() => {
     loadProfile();
     loadSettings();
-    checkPremiumStatus();
   }, []);
-
-  const checkPremiumStatus = async () => {
-    try {
-      const adaptProfile = await adapty.getProfile();
-      const access = adaptProfile?.accessLevels?.premium;
-      if (access?.isActive) {
-        setIsPremium(true);
-      }
-    } catch {
-      // Adapty not available or not configured - default to free
-    }
-  };
 
   // Refresh stats when screen comes into focus
   useFocusEffect(
@@ -577,7 +566,8 @@ export default function ProfileScreen() {
 
   const loadProfile = async () => {
     try {
-      const val = await AsyncStorage.getItem(PROFILE_KEY);
+      let val = await AsyncStorage.getItem(PROFILE_KEY);
+      if (!val) val = await AsyncStorage.getItem(PROFILE_KEY_OLD);
       if (val) {
         const saved = JSON.parse(val);
         setProfile({ ...DEFAULT_PROFILE, ...saved });
@@ -589,7 +579,8 @@ export default function ProfileScreen() {
 
   const loadSettings = async () => {
     try {
-      const val = await AsyncStorage.getItem(SETTINGS_KEY);
+      let val = await AsyncStorage.getItem(SETTINGS_KEY);
+      if (!val) val = await AsyncStorage.getItem(SETTINGS_KEY_OLD);
       if (val) {
         const saved = JSON.parse(val);
         setLocationMode(saved.autoLocation ? 'automatic' : 'manual');
@@ -609,6 +600,7 @@ export default function ProfileScreen() {
   const handleSaveProfile = async (updatedProfile: UserProfile) => {
     try {
       await AsyncStorage.setItem(PROFILE_KEY, JSON.stringify(updatedProfile));
+      await AsyncStorage.removeItem(PROFILE_KEY_OLD); // cleanup old key
       setProfile(updatedProfile);
       setShowEditModal(false);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -621,7 +613,8 @@ export default function ProfileScreen() {
   const handleLocationModeChange = async (mode: 'manual' | 'automatic') => {
     setLocationMode(mode);
     try {
-      const val = await AsyncStorage.getItem(SETTINGS_KEY);
+      let val = await AsyncStorage.getItem(SETTINGS_KEY);
+      if (!val) val = await AsyncStorage.getItem(SETTINGS_KEY_OLD);
       const current = val ? JSON.parse(val) : {};
       await AsyncStorage.setItem(
         SETTINGS_KEY,
@@ -635,7 +628,8 @@ export default function ProfileScreen() {
   const handleCityChange = async (newCity: string) => {
     setCity(newCity);
     try {
-      const val = await AsyncStorage.getItem(SETTINGS_KEY);
+      let val = await AsyncStorage.getItem(SETTINGS_KEY);
+      if (!val) val = await AsyncStorage.getItem(SETTINGS_KEY_OLD);
       const current = val ? JSON.parse(val) : {};
       await AsyncStorage.setItem(
         SETTINGS_KEY,
@@ -678,8 +672,8 @@ export default function ProfileScreen() {
     ? `${profile.firstName}${profile.lastName ? ' ' + profile.lastName : ''}`
     : 'Kullanıcı';
   const avatarLetter = profile.firstName ? profile.firstName[0].toUpperCase() : '☪';
-  const membershipLabel = isPremium ? 'Premium Yolcu' : 'Zümrüt Üye';
-  const membershipIcon = isPremium ? 'star' : 'leaf';
+  const membershipLabel = isPremium ? 'NurYolu Destekçisi' : 'NurYolu Üyesi';
+  const membershipIcon = isPremium ? 'heart' : 'leaf';
   const membershipColor = isPremium ? C.gold : C.primary;
 
   // Theme-specific frame accent
@@ -704,8 +698,8 @@ export default function ProfileScreen() {
     },
     {
       id: 'premium',
-      icon: 'star' as keyof typeof Ionicons.glyphMap,
-      label: "Premium'a Geç",
+      icon: 'heart' as keyof typeof Ionicons.glyphMap,
+      label: isPremium ? 'NurYolu Destekçisi' : 'Destekçi Ol',
       route: '/premium',
       bg: C.goldBg,
       color: C.gold,

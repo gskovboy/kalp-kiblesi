@@ -17,6 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 import Svg, { Circle, G, Polygon, Path } from 'react-native-svg';
 import { Shadow } from '@/constants/theme';
 import { useTheme } from '@/contexts/ThemeContext';
+import { useSupporter } from '@/contexts/SupporterContext';
 import { ESMAUL_HUSNA, DAILY_DUAS, ISLAMIC_FACTS } from '@/constants/islamicData';
 import { fetchPrayerTimes, getPrayerList, DailyPrayerTimes } from '@/lib/prayerTimes';
 import {
@@ -30,6 +31,12 @@ import {
 import DailyAyahWidget from '@/components/widgets/DailyAyahWidget';
 import DhikrQuickWidget from '@/components/widgets/DhikrQuickWidget';
 import CelebrationOverlay from '@/components/CelebrationOverlay';
+import BannerAd from '@/components/ads/BannerAd';
+import {
+  InterstitialAdOverlay,
+  useInterstitialAd,
+  triggerInterstitialCheck,
+} from '@/components/ads/InterstitialAdOverlay';
 
 const { width } = Dimensions.get('window');
 const CARD_WIDTH = width * 0.72;
@@ -123,6 +130,8 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { C } = useTheme();
+  const { isSupporter } = useSupporter();
+  const { showAd, closeAd } = useInterstitialAd();
   const [prayerTimes, setPrayerTimes] = useState<DailyPrayerTimes | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [dailyRecord, setDailyRecord] = useState<DailyPrayerRecord | null>(null);
@@ -159,7 +168,11 @@ export default function HomeScreen() {
   // Reload user name each time home tab is focused (updates if name changed in profile)
   useFocusEffect(
     useCallback(() => {
-      AsyncStorage.getItem('@islamimate_profile').then((val) => {
+      AsyncStorage.getItem('@nuryolu_profile').then(async (val) => {
+        if (!val) {
+          // Migrate from old key
+          val = await AsyncStorage.getItem('@islamimate_profile');
+        }
         if (val) {
           try {
             const profile = JSON.parse(val);
@@ -169,6 +182,8 @@ export default function HomeScreen() {
           }
         }
       });
+      // Trigger interstitial check on home focus (non-sensitive screen)
+      triggerInterstitialCheck();
     }, [])
   );
 
@@ -445,21 +460,29 @@ export default function HomeScreen() {
           </View>
         </TouchableOpacity>
 
-        {/* Premium Banner */}
-        <TouchableOpacity
-          style={[styles.premiumBanner, { backgroundColor: C.goldBg, borderColor: C.gold }]}
-          onPress={() => router.push('/premium')}
-        >
-          <Text style={styles.premiumStar}>{'\u2728'}</Text>
-          <View style={styles.premiumText}>
-            <Text style={[styles.premiumTitle, { color: C.goldDark }]}>Premium&apos;a Ge{'\u00E7'}</Text>
-            <Text style={[styles.premiumSub, { color: C.textMuted }]}>{'\u00D6'}zel temalar, s{'\u0131'}n{'\u0131'}rs{'\u0131'}z AI ve daha fazlas{'\u0131'}</Text>
-          </View>
-          <Ionicons name="arrow-forward-circle" size={26} color={C.gold} />
-        </TouchableOpacity>
+        {/* Supporter / Remove Ads Banner — only shown to free users */}
+        {!isSupporter && (
+          <TouchableOpacity
+            style={[styles.premiumBanner, { backgroundColor: '#1B6B4A', borderColor: '#C9A84C', borderWidth: 2 }]}
+            onPress={() => router.push('/premium')}
+          >
+            <Text style={styles.premiumStar}>{'✨'}</Text>
+            <View style={styles.premiumText}>
+              <Text style={[styles.premiumTitle, { color: '#fff' }]}>Reklamları Kaldır</Text>
+              <Text style={[styles.premiumSub, { color: 'rgba(255,255,255,0.75)' }]}>Destekçi olun · Sınırsız AI & temalar</Text>
+            </View>
+            <Ionicons name="arrow-forward-circle" size={26} color="#C9A84C" />
+          </TouchableOpacity>
+        )}
 
         <View style={{ height: 20 }} />
       </ScrollView>
+
+      {/* Banner Ad at Bottom */}
+      <BannerAd />
+
+      {/* Interstitial Ad Overlay */}
+      <InterstitialAdOverlay visible={showAd} onClose={closeAd} />
     </View>
   );
 }

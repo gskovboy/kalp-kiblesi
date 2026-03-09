@@ -16,7 +16,7 @@ import { Shadow } from '@/constants/theme';
 import { useTheme } from '@/contexts/ThemeContext';
 import { KAZA_PRAYERS } from '@/constants/islamicData';
 
-const STORAGE_KEY = '@islamimate_kaza';
+const STORAGE_KEY = '@nuryolu_kaza';
 
 interface KazaCounts {
   [prayer: string]: number;

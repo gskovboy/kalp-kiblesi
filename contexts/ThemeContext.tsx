@@ -44,7 +44,8 @@ export interface AppTheme {
   colors: ThemeColors;
 }
 
-const THEME_KEY = '@islamimate_theme';
+const THEME_KEY = '@nuryolu_theme';
+const THEME_KEY_OLD = '@islamimate_theme';
 
 export const THEMES: Record<ThemeName, AppTheme> = {
   zumrut: {
@@ -183,11 +184,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [themeName, setThemeName] = useState<ThemeName>('zumrut');
 
   useEffect(() => {
-    AsyncStorage.getItem(THEME_KEY).then((saved) => {
+    (async () => {
+      let saved = await AsyncStorage.getItem(THEME_KEY);
+      if (!saved) saved = await AsyncStorage.getItem(THEME_KEY_OLD);
       if (saved === 'zumrut' || saved === 'kabe' || saved === 'medine') {
         setThemeName(saved);
       }
-    });
+    })();
   }, []);
 
   const setTheme = async (name: ThemeName) => {
