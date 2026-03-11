@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { SURAH_YASIN_VERSES } from '@/constants/surahYasinData';
 
 const BASE_URL = 'https://api.alquran.cloud/v1';
 const EDITIONS = 'quran-uthmani,tr.diyanet';
@@ -17,7 +18,21 @@ interface RawAyah {
 
 const CACHE_VERSION = 'v1_';
 
+/**
+ * Local verse data map — surahs with embedded data load instantly,
+ * no network request required. Follows Sacred Space Rule (AI_RULES.md):
+ * Quran Reader screens must remain ad-free for all users.
+ */
+const LOCAL_SURAH_DATA: Record<number, ParsedVerse[]> = {
+  36: SURAH_YASIN_VERSES,
+};
+
 export async function fetchSurahVerses(surahNumber: number): Promise<ParsedVerse[]> {
+  // ── Use locally embedded data when available (offline-first) ────────────────
+  if (LOCAL_SURAH_DATA[surahNumber]) {
+    return LOCAL_SURAH_DATA[surahNumber];
+  }
+
   const cacheKey = `@quran_surah_${CACHE_VERSION}${surahNumber}`;
 
   try {
