@@ -2,12 +2,19 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SURAH_YASIN_VERSES } from '@/constants/surahYasinData';
 
 const BASE_URL = 'https://api.alquran.cloud/v1';
-const EDITIONS = 'quran-uthmani,tr.diyanet';
+/**
+ * Editions:
+ * 1. quran-uthmani (Arabic)
+ * 2. tr.diyanet (Turkish Translation)
+ * 3. en.transliteration (Latin Pronunciation/Reading)
+ */
+const EDITIONS = 'quran-uthmani,tr.diyanet,en.transliteration';
 
 export interface ParsedVerse {
   number: number;
   arabic: string;
   turkish: string;
+  pronunciation?: string;
 }
 
 interface RawAyah {
@@ -16,7 +23,7 @@ interface RawAyah {
   text: string;
 }
 
-const CACHE_VERSION = 'v1_';
+const CACHE_VERSION = 'v1_trans_';
 
 /**
  * Local verse data map — surahs with embedded data load instantly,
@@ -58,17 +65,19 @@ export async function fetchSurahVerses(surahNumber: number): Promise<ParsedVerse
     data: Array<{ ayahs: RawAyah[] }>;
   };
 
-  if (json.code !== 200 || !Array.isArray(json.data) || json.data.length < 2) {
+  if (json.code !== 200 || !Array.isArray(json.data) || json.data.length < 3) {
     throw new Error('Unexpected API response shape');
   }
 
   const arabicAyahs = json.data[0].ayahs;
   const turkishAyahs = json.data[1].ayahs;
+  const transAyahs = json.data[2].ayahs;
 
   const verses: ParsedVerse[] = arabicAyahs.map((ayah, idx) => ({
     number: ayah.numberInSurah,
     arabic: ayah.text,
     turkish: turkishAyahs[idx]?.text ?? '',
+    pronunciation: transAyahs[idx]?.text ?? '',
   }));
 
   try {

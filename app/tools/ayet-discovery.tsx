@@ -180,6 +180,12 @@ const ThemeVerseCard = React.memo(function ThemeVerseCard({
         </Text>
       </View>
       <Text style={styles.themeArabic}>{verse.arabic}</Text>
+
+      {/* Latin okunuşu (pronunciation) */}
+      {verse.pronunciation && (
+        <Text style={styles.themePronunciation}>{verse.pronunciation}</Text>
+      )}
+
       <View style={styles.verseDivider} />
       <Text style={styles.themeTurkish}>{`"${verse.turkish}"`}</Text>
       <TouchableOpacity style={styles.shareBtn} onPress={handleShare}>
@@ -226,6 +232,11 @@ const TevafukModal = React.memo(function TevafukModal({
               </Svg>
               <Text style={styles.tevafukRef}>{verse.surah} Suresi • {verse.ayah}. Ayet</Text>
               <Text style={styles.tevafukArabic}>{verse.arabic}</Text>
+
+              {verse.pronunciation && (
+                <Text style={styles.tevafukPronunciation}>{verse.pronunciation}</Text>
+              )}
+
               <View style={styles.verseDivider} />
               <Text style={styles.tevafukTurkish}>{`"${verse.turkish}"`}</Text>
             </View>
@@ -796,7 +807,8 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   verseNumBadgeText: { fontSize: 11, color: 'rgba(255,255,255,0.9)', fontWeight: '600' },
-  themeArabic: { fontSize: 22, fontWeight: '600', textAlign: 'right', lineHeight: 36, color: '#F8E8A0', marginBottom: 12 },
+  themeArabic: { fontSize: 22, fontWeight: '600', textAlign: 'right', lineHeight: 36, color: '#F8E8A0', marginBottom: 4 },
+  themePronunciation: { fontSize: 14, color: 'rgba(255,255,255,0.8)', fontStyle: 'italic', textAlign: 'right', marginBottom: 12 },
   verseDivider: { height: 1, backgroundColor: 'rgba(255,255,255,0.2)', marginBottom: 12 },
   themeTurkish: { fontSize: 14.5, color: '#fff', lineHeight: 23, fontStyle: 'italic', marginBottom: 14 },
   shareBtn: {
@@ -837,7 +849,8 @@ const styles = StyleSheet.create({
   modalSubtitle: { fontSize: 13, textAlign: 'center', marginTop: 4, marginBottom: 18 },
   tevafukCard: { borderRadius: 20, padding: 20, overflow: 'hidden', marginBottom: 20 },
   tevafukRef: { fontSize: 11, color: 'rgba(255,255,255,0.7)', fontWeight: '600', marginBottom: 12 },
-  tevafukArabic: { fontSize: 20, color: '#F8E8A0', fontWeight: '600', textAlign: 'right', lineHeight: 32, marginBottom: 12 },
+  tevafukArabic: { fontSize: 20, color: '#F8E8A0', fontWeight: '600', textAlign: 'right', lineHeight: 32, marginBottom: 4 },
+  tevafukPronunciation: { fontSize: 13, color: 'rgba(255,255,255,0.7)', fontStyle: 'italic', textAlign: 'right', marginBottom: 12 },
   tevafukTurkish: { fontSize: 14, color: '#fff', lineHeight: 22, fontStyle: 'italic' },
   modalActions: { flexDirection: 'row', gap: 12 },
   modalBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 14, borderRadius: 16 },

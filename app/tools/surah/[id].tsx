@@ -89,6 +89,11 @@ const VerseCard = React.memo(function VerseCard({
       {/* Arabic Text */}
       <Text style={[styles.arabicText, { color: '#2D2D2D' }]}>{verse.arabic}</Text>
 
+      {/* Pronunciation / Okunuş */}
+      {verse.pronunciation && (
+        <Text style={styles.pronunciationText}>{verse.pronunciation}</Text>
+      )}
+
       {/* Ornamental Divider */}
       <View style={styles.ornamentDivider}>
         <View style={[styles.dividerLine, { backgroundColor: `${goldColor}40` }]} />
@@ -124,9 +129,8 @@ function ShareModal({
 }) {
   const handleShare = async () => {
     if (!verse) return;
-    await Share.share({
-      message: `"${verse.turkish}"\n\n${verse.arabic}\n\n📖 ${surahName} Suresi, ${verse.number}. Ayet\n\n#Kuran #İslam #NurYolu`,
-    }).catch(() => {});
+    const msg = `"${verse.turkish}"\n\n${verse.arabic}\n\n📖 ${surahName} Suresi, ${verse.number}. Ayet\n\n#Kuran #İslam #NurYolu`;
+    await Share.share({ message: msg }).catch(() => {});
     onClose();
   };
 
@@ -465,10 +469,18 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     textAlign: 'right',
     lineHeight: 38,
-    fontFamily: undefined,
     color: '#2D2D2D',
     marginBottom: 12,
     letterSpacing: 0.5,
+  },
+
+  pronunciationText: {
+    fontSize: 14,
+    color: '#666',
+    textAlign: 'right',
+    fontStyle: 'italic',
+    marginBottom: 12,
+    lineHeight: 20,
   },
 
   ornamentDivider: {
