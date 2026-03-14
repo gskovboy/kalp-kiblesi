@@ -17,7 +17,6 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { useTextGeneration, NewellErrorCode } from '@fastshot/ai';
 import { Shadow } from '@/constants/theme';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useSupporter } from '@/contexts/SupporterContext';
@@ -46,7 +45,7 @@ const QUICK_CHIPS = [
   { icon: '🌟', text: 'Ramazan ayının fazileti nedir?' },
 ];
 
-const SYSTEM_PROMPT = `Sen Hacı AI'sın - İslami konularda uzman, nazik ve bilgili bir asistansın.
+const SYSTEM_PROMPT = `Sen NurYolu AI'sın - İslami konularda uzman, nazik ve bilgili bir asistansın.
 Türkçe cevap veriyorsun. Kuran ayetleri, hadisler ve İslam alimleri kaynaklarından faydalanarak
 doğru ve kapsamlı bilgi sunuyorsun. Cevaplarında hem Türkçe hem de Arapça alıntılar yapabilirsin.
 Her zaman saygılı, güven verici ve dini değerlere uygun bir dil kullanıyorsun.
@@ -116,7 +115,7 @@ function RewardedAdModal({
       setWatching(false);
       setDone(false);
       setCountdown(REWARDED_AD_DURATION);
-      clearInterval(intervalRef.current!);
+      if (intervalRef.current) clearInterval(intervalRef.current);
       progressAnim.setValue(0);
     }
   }, [visible, progressAnim]);
@@ -132,7 +131,7 @@ function RewardedAdModal({
     intervalRef.current = setInterval(() => {
       setCountdown((prev) => {
         if (prev <= 1) {
-          clearInterval(intervalRef.current!);
+          if (intervalRef.current) clearInterval(intervalRef.current);
           setDone(true);
           return 0;
         }
@@ -226,7 +225,7 @@ function MessageLimitModal({
   onWatchAd: () => void;
   onPurchase: () => void;
   onDismiss: () => void;
-  C: ReturnType<typeof useTheme>['C'];
+  C: any;
 }) {
   return (
     <Modal visible={visible} transparent animationType="slide" statusBarTranslucent>
@@ -255,7 +254,7 @@ function MessageLimitModal({
           >
             <Ionicons name="heart" size={18} color="#C9A84C" />
             <Text style={limitStyles.purchaseBtnText}>
-              Destekçi Ol — Sınırsız Hacı AI
+              Destekçi Ol — Sınırsız NurYolu AI
             </Text>
           </TouchableOpacity>
 
@@ -279,7 +278,7 @@ export default function HaciAIScreen() {
     {
       id: '0',
       role: 'assistant',
-      text: 'Esselamü Aleyküm ve Rahmetullahi ve Berakatüh! 🌙\n\nBen Hacı AI, İslami sorularınızda yanınızdayım. Namaz, ibadet, Kuran-ı Kerim, hadisler ve daha fazlası hakkında sormak istediğiniz her şeyi sorabilirsiniz.',
+      text: 'Esselamü Aleyküm ve Rahmetullahi ve Berakatüh! 🌙\n\nBen NurYolu AI, İslami sorularınızda yanınızdayım. Namaz, ibadet, Kuran-ı Kerim, hadisler ve daha fazlası hakkında sormak istediğiniz her şeyi sorabilirsiniz.',
       timestamp: new Date(),
     },
   ]);
@@ -289,24 +288,13 @@ export default function HaciAIScreen() {
   const [bonusMessages, setBonusMessages] = useState(0);
   const [showLimitModal, setShowLimitModal] = useState(false);
   const [showRewardedModal, setShowRewardedModal] = useState(false);
+  const [isGenerating, setIsGenerating] = useState(false);
   const listRef = useRef<FlatList>(null);
-
-  const { generateText, isLoading } = useTextGeneration({
-    onError: (err) => {
-      let msg = 'Bir hata oluştu. Lütfen tekrar deneyin.';
-      if (err.code === NewellErrorCode.NETWORK_ERROR) {
-        msg = 'İnternet bağlantısı yok. Lütfen bağlantınızı kontrol edin.';
-      } else if (err.code === NewellErrorCode.PROJECT_VALIDATION_FAILED) {
-        msg = 'Yapılandırma hatası. Lütfen uygulama ayarlarını kontrol edin.';
-      }
-      Alert.alert('Hata', msg);
-    },
-  });
 
   // Scroll to end when messages change
   useEffect(() => {
     setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 100);
-  }, [messages, isLoading]);
+  }, [messages, isGenerating]);
 
   // Scroll to end when keyboard opens
   useEffect(() => {
@@ -324,7 +312,7 @@ export default function HaciAIScreen() {
 
   const handleSend = async (text?: string) => {
     const msgText = (text || input).trim();
-    if (!msgText || isLoading) return;
+    if (!msgText || isGenerating) return;
 
     // Check message limit for free users
     if (!isSupporter && getRemainingMessages() <= 0) {
@@ -348,20 +336,25 @@ export default function HaciAIScreen() {
     };
     setMessages((prev) => [...prev, userMsg]);
 
+    setIsGenerating(true);
     try {
-      const prompt = `${SYSTEM_PROMPT}\n\nSoru: ${msgText}\n\nCevap:`;
-      const response = await generateText(prompt);
-      if (response) {
-        const assistantMsg: Message = {
-          id: (Date.now() + 1).toString(),
-          role: 'assistant',
-          text: response,
-          timestamp: new Date(),
-        };
-        setMessages((prev) => [...prev, assistantMsg]);
-      }
-    } catch {
-      // Error handled in onError
+      // Simulation of AI Response - In production, replace with actual LLM API call
+      // Example: const response = await callYourAIEndpoint(msgText);
+      await new Promise(resolve => setTimeout(resolve, 1500));
+
+      const response = "Ben NurYolu İslami Asistanı olarak size yardımcı olmak için buradayım. Henüz yapay zeka entegrasyonu tamamlanmadı ancak geliştirme süreci devam ediyor. Bu mesaj bir yer tutucudur.";
+
+      const assistantMsg: Message = {
+        id: (Date.now() + 1).toString(),
+        role: 'assistant',
+        text: response,
+        timestamp: new Date(),
+      };
+      setMessages((prev) => [...prev, assistantMsg]);
+    } catch (error) {
+      Alert.alert('Hata', 'Yanıt alınırken bir sorun oluştu.');
+    } finally {
+      setIsGenerating(false);
     }
   };
 
@@ -387,7 +380,7 @@ export default function HaciAIScreen() {
         )}
         <View style={styles.bubbleWrapper}>
           {!isUser && showAvatar && (
-            <Text style={[styles.assistantNameLabel, { color: C.primary }]}>Hacı AI</Text>
+            <Text style={[styles.assistantNameLabel, { color: C.primary }]}>NurYolu AI</Text>
           )}
           <View style={[
             styles.bubble,
@@ -425,7 +418,7 @@ export default function HaciAIScreen() {
             <Text style={styles.headerAvatarText}>🕌</Text>
           </View>
           <View>
-            <Text style={[styles.headerTitle, { color: C.text }]}>Hacı AI</Text>
+            <Text style={[styles.headerTitle, { color: C.text }]}>NurYolu AI</Text>
             <Text style={[styles.headerSubtitle, { color: C.textMuted }]}>İslami Asistan</Text>
           </View>
         </View>
@@ -471,7 +464,7 @@ export default function HaciAIScreen() {
           automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}
           ListFooterComponent={
             <>
-              {isLoading && (
+              {isGenerating && (
                 <View style={[styles.messageRow, styles.messageRowAssistant]}>
                   <View style={[styles.assistantAvatar, { backgroundColor: C.primary }]}>
                     <Text style={styles.assistantAvatarText}>🕌</Text>
@@ -488,7 +481,7 @@ export default function HaciAIScreen() {
         />
 
         {/* Quick Chips */}
-        {showChips && messages.length <= 2 && !isLoading && (
+        {showChips && messages.length <= 2 && !isGenerating && (
           <View style={[styles.chipsContainer, { borderTopColor: C.divider, backgroundColor: C.background }]}>
             <Text style={[styles.chipsLabel, { color: C.textMuted }]}>Hızlı Sorular</Text>
             <ScrollView
@@ -526,14 +519,14 @@ export default function HaciAIScreen() {
             placeholder={remaining === 0 && !isSupporter ? 'Mesaj limitine ulaştınız...' : 'İslami sorunuzu yazın...'}
             placeholderTextColor={C.textMuted}
             multiline
-            editable={!isLoading && (isSupporter || remaining > 0)}
+            editable={!isGenerating && (isSupporter || remaining > 0)}
             returnKeyType="default"
           />
           <TouchableOpacity
             style={[
               styles.sendBtn,
               { backgroundColor: C.primary },
-              (!input.trim() || isLoading || (!isSupporter && remaining === 0)) && { backgroundColor: C.textMuted },
+              (!input.trim() || isGenerating || (!isSupporter && remaining === 0)) && { backgroundColor: C.textMuted },
             ]}
             onPress={() => {
               if (!isSupporter && remaining === 0) {
@@ -542,7 +535,7 @@ export default function HaciAIScreen() {
                 handleSend();
               }
             }}
-            disabled={!input.trim() || isLoading}
+            disabled={!input.trim() || isGenerating}
           >
             {!isSupporter && remaining === 0 ? (
               <Ionicons name="lock-closed" size={18} color="#fff" />
