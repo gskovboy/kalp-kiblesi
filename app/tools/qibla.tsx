@@ -153,19 +153,47 @@ export default function QiblaScreen() {
     })();
   }, []);
 
-  // Magnetometer
+  // Compass heading: prefer Expo Location fused heading, fallback to Magnetometer
   useEffect(() => {
-    let sub: ReturnType<typeof Magnetometer.addListener>;
-    Magnetometer.isAvailableAsync().then((available) => {
-      if (!available) { setSensorAvailable(false); return; }
+    let active = true;
+    let headingSub: Location.LocationSubscription | null = null;
+    let magSub: ReturnType<typeof Magnetometer.addListener> | null = null;
+
+    const startMagnetometerFallback = async () => {
+      const available = await Magnetometer.isAvailableAsync();
+      if (!active) return;
+      if (!available) {
+        setSensorAvailable(false);
+        return;
+      }
       Magnetometer.setUpdateInterval(100);
-      sub = Magnetometer.addListener(({ x, y }) => {
-        let angle = Math.atan2(y, x) * (180 / Math.PI);
+      magSub = Magnetometer.addListener(({ x, y }) => {
+        // Device upright/flat: +Y is phone top, +X is phone right -> clockwise azimuth from North is atan2(-x, y)
+        let angle = Math.atan2(-x, y) * (180 / Math.PI);
         angle = (angle + 360) % 360;
         setHeading(Math.round(angle));
       });
-    });
-    return () => { if (sub) sub.remove(); };
+    };
+
+    (async () => {
+      try {
+        headingSub = await Location.watchHeadingAsync((data) => {
+          if (!active) return;
+          const raw = data.trueHeading >= 0 ? data.trueHeading : data.magHeading;
+          if (typeof raw === 'number' && !Number.isNaN(raw)) {
+            setHeading(Math.round(((raw % 360) + 360) % 360));
+          }
+        });
+      } catch {
+        await startMagnetometerFallback();
+      }
+    })();
+
+    return () => {
+      active = false;
+      headingSub?.remove();
+      magSub?.remove();
+    };
   }, []);
 
   const resolvedAngle = qiblaAngle ?? calculateQiblaAngle(DEFAULT_LAT, DEFAULT_LNG);

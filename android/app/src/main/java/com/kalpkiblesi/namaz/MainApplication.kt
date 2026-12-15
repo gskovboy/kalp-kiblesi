@@ -1,4 +1,4 @@
-package com.nuryolu.namaz
+package com.kalpkiblesi.namaz
 
 import android.app.Application
 import android.content.res.Configuration

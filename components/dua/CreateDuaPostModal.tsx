@@ -50,17 +50,17 @@ export default function CreateDuaPostModal({
     const trimmedName = authorName.trim();
 
     if (!trimmedContent) {
-      setError('Please enter your dua.');
+      setError('Lütfen duanızı girin.');
       return;
     }
     if (!trimmedName && !isAnonymous) {
-      setError('Please enter your name or post anonymously.');
+      setError('Lütfen isminizi girin veya anonim olarak paylaşın.');
       return;
     }
 
     const input: CreatePostInput = {
       content: trimmedContent,
-      author_name: isAnonymous ? 'Anonymous' : trimmedName,
+      author_name: isAnonymous ? 'Anonim' : trimmedName,
       is_anonymous: isAnonymous,
     };
 
@@ -73,7 +73,7 @@ export default function CreateDuaPostModal({
       onPostCreated();
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to post dua. Please try again.');
+      setError(err instanceof Error ? err.message : 'Dua paylaşılırken hata oluştu. Lütfen tekrar deneyin.');
     } finally {
       setLoading(false);
     }
@@ -93,51 +93,51 @@ export default function CreateDuaPostModal({
         <View style={[styles.container, { paddingTop: insets.top + 8 }]}>
           {/* Header */}
           <View style={styles.header}>
-            <TouchableOpacity onPress={handleClose} accessibilityLabel="Cancel">
-              <Text style={styles.cancelText}>Cancel</Text>
+            <TouchableOpacity onPress={handleClose} accessibilityLabel="İptal">
+              <Text style={styles.cancelText}>İptal</Text>
             </TouchableOpacity>
-            <Text style={styles.title}>Share a Dua</Text>
+            <Text style={styles.title}>Dua Paylaş</Text>
             <TouchableOpacity
               onPress={handleSubmit}
               disabled={loading}
-              accessibilityLabel="Post dua"
+              accessibilityLabel="Dua paylaş"
             >
               {loading ? (
                 <ActivityIndicator size="small" color="#1B5E20" />
               ) : (
-                <Text style={styles.postText}>Post</Text>
+                <Text style={styles.postText}>Paylaş</Text>
               )}
             </TouchableOpacity>
           </View>
 
           <ScrollView style={styles.body} keyboardShouldPersistTaps="handled">
             {/* Dua content */}
-            <Text style={styles.label}>Your Dua</Text>
+            <Text style={styles.label}>Duanız</Text>
             <TextInput
               style={styles.contentInput}
-              placeholder="Ask the brotherhood to make dua for..."
+              placeholder="Kardeşlerimizden ne için dua istiyorsunuz?..."
               placeholderTextColor="#AAAAAA"
               value={content}
               onChangeText={setContent}
               multiline
               maxLength={500}
               textAlignVertical="top"
-              accessibilityLabel="Dua content"
+              accessibilityLabel="Dua içeriği"
             />
             <Text style={styles.charCount}>{content.length}/500</Text>
 
             {/* Author name */}
             {!isAnonymous && (
               <>
-                <Text style={styles.label}>Your Name</Text>
+                <Text style={styles.label}>İsminiz</Text>
                 <TextInput
                   style={styles.nameInput}
-                  placeholder="e.g. Abdullah"
+                  placeholder="Örn: Abdullah"
                   placeholderTextColor="#AAAAAA"
                   value={authorName}
                   onChangeText={setAuthorName}
                   maxLength={50}
-                  accessibilityLabel="Author name"
+                  accessibilityLabel="Yazar adı"
                 />
               </>
             )}
@@ -145,9 +145,9 @@ export default function CreateDuaPostModal({
             {/* Anonymous toggle */}
             <View style={styles.anonymousRow}>
               <View style={styles.anonymousTextContainer}>
-                <Text style={styles.anonymousLabel}>Post Anonymously</Text>
+                <Text style={styles.anonymousLabel}>Anonim Olarak Paylaş</Text>
                 <Text style={styles.anonymousSubtitle}>
-                  Your name will not be shown
+                  İsminiz gösterilmeyecektir
                 </Text>
               </View>
               <Switch
@@ -155,7 +155,7 @@ export default function CreateDuaPostModal({
                 onValueChange={setIsAnonymous}
                 trackColor={{ false: '#D0D0D0', true: '#4CAF50' }}
                 thumbColor="#FFFFFF"
-                accessibilityLabel="Toggle anonymous posting"
+                accessibilityLabel="Anonim paylaşımı aç/kapat"
               />
             </View>
 

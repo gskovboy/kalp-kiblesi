@@ -25,15 +25,9 @@ const BENEFITS = [
   },
   {
     icon: 'sparkles' as const,
-    title: 'Sınırsız Hacı AI',
+    title: 'Sınırsız Kalp Kıblesi AI',
     subtitle: 'İslami soru & cevap sınırı olmadan',
     color: '#C9A84C',
-  },
-  {
-    icon: 'color-palette' as const,
-    title: 'Tüm Premium Temalar',
-    subtitle: 'Kabe ve Medine temaları dahil',
-    color: '#8B5CF6',
   },
   {
     icon: 'location' as const,
@@ -103,7 +97,7 @@ export default function PremiumScreen() {
       const success = await purchaseLifetime();
       if (success) {
         Alert.alert(
-          '🌿 NurYolu Destekçisi Oldunuz!',
+          '🌿 Kalp Kıblesi Destekçisi Oldunuz!',
           'Hayırlı olsun! Tüm reklamlar kaldırıldı ve sınırsız özelliklere erişiminiz açıldı. Allah kabul etsin! 🤲',
           [{ text: 'Âmîn', onPress: () => router.back() }]
         );
@@ -118,10 +112,14 @@ export default function PremiumScreen() {
   const handleRestore = async () => {
     try {
       setIsRestoring(true);
-      await restorePurchases();
-      Alert.alert('Başarılı', 'Satın almalarınız geri yüklendi.');
-    } catch {
-      Alert.alert('Hata', 'Satın almalar geri yüklenemedi.');
+      const restored = await restorePurchases();
+      if (restored) {
+        Alert.alert('Başarılı', 'Satın almalarınız geri yüklendi.');
+      } else {
+        Alert.alert('Bilgi', 'Bu hesapta aktif bir destekçi satın alması bulunamadı.');
+      }
+    } catch (err) {
+      Alert.alert('Hata', err instanceof Error ? err.message : 'Satın almalar geri yüklenemedi.');
     } finally {
       setIsRestoring(false);
     }
@@ -142,7 +140,7 @@ export default function PremiumScreen() {
               <View style={[styles.heroIconRing, { borderColor: 'rgba(201,168,76,0.6)' }]}>
                 <Text style={styles.heroIcon}>🌿</Text>
               </View>
-              <Text style={styles.heroTitle}>NurYolu Destekçisi</Text>
+              <Text style={styles.heroTitle}>Kalp Kıblesi Destekçisi</Text>
               <Text style={styles.heroSubtitle}>
                 Desteğiniz için teşekkürler{'\n'}Allah razı olsun 🤲
               </Text>
@@ -161,7 +159,7 @@ export default function PremiumScreen() {
               Cömertliğiniz için teşekkürler
             </Text>
             <Text style={[styles.thankYouText, { color: C.textMuted }]}>
-              Desteğiniz sayesinde NurYolu gelişmeye ve tüm kullanıcılara daha iyi hizmet
+              Desteğiniz sayesinde Kalp Kıblesi gelişmeye ve tüm kullanıcılara daha iyi hizmet
               sunmaya devam edecek. Hayırlı ve bereketli bir yolculuk dileriz.
             </Text>
             <Text style={[styles.thankYouQuote, { color: C.gold }]}>

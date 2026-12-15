@@ -74,9 +74,9 @@ export default function ZikirmatikScreen() {
   }, [hapticEnabled, goal]);
 
   const handleReset = () => {
-    Alert.alert('Sifirla', 'Sayaci sifirlamak istediginize emin misiniz?', [
-      { text: 'Vazgec', style: 'cancel' },
-      { text: 'Sifirla', style: 'destructive', onPress: () => { setCount(0); setSessions(0); } },
+    Alert.alert('Sıfırla', 'Sayacı sıfırlamak istediğinize emin misiniz?', [
+      { text: 'Vazgeç', style: 'cancel' },
+      { text: 'Sıfırla', style: 'destructive', onPress: () => { setCount(0); setSessions(0); } },
     ]);
   };
 
@@ -88,7 +88,7 @@ export default function ZikirmatikScreen() {
 
   const handleCustomGoal = () => {
     const g = parseInt(customGoal, 10);
-    if (!g || g < 1) { Alert.alert('Hata', 'Gecerli bir sayi girin.'); return; }
+    if (!g || g < 1) { Alert.alert('Hata', 'Geçerli bir sayı girin.'); return; }
     handleSetGoal(g);
     setCustomGoal('');
   };
@@ -214,7 +214,7 @@ export default function ZikirmatikScreen() {
           activeOpacity={0.8}
         >
           <Text style={{ fontSize: 22, fontWeight: '800', color: '#fff' }}>Dokunun</Text>
-          <Text style={{ fontSize: 13, color: 'rgba(255,255,255,0.75)', marginTop: 4 }}>{goal - count} kaldi</Text>
+          <Text style={{ fontSize: 13, color: 'rgba(255,255,255,0.75)', marginTop: 4 }}>{goal - count} kaldı</Text>
         </TouchableOpacity>
       </Animated.View>
 
@@ -225,7 +225,7 @@ export default function ZikirmatikScreen() {
           onPress={handleReset}
         >
           <Ionicons name="refresh-outline" size={20} color={C.error} />
-          <Text style={{ fontSize: 14, fontWeight: '600', color: C.error }}>Sifirla</Text>
+          <Text style={{ fontSize: 14, fontWeight: '600', color: C.error }}>Sıfırla</Text>
         </TouchableOpacity>
         <TouchableOpacity
           style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: C.card, borderRadius: 14, paddingHorizontal: 20, paddingVertical: 12, ...Shadow.sm, borderWidth: 1, borderColor: C.border }}
@@ -261,7 +261,7 @@ export default function ZikirmatikScreen() {
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <TextInput
                 style={{ flex: 1, backgroundColor: C.background, borderRadius: 12, padding: 14, fontSize: 15, color: C.text, borderWidth: 1, borderColor: C.border }}
-                placeholder="Ozel hedef..."
+                placeholder="Özel hedef..."
                 value={customGoal}
                 onChangeText={setCustomGoal}
                 keyboardType="number-pad"

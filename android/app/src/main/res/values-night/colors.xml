@@ -1,1 +1,4 @@
-<resources/>
+<resources>
+  <color name="splashscreen_background">#082D23</color>
+  <color name="iconBackground">#0B3D30</color>
+</resources>

@@ -11,4 +11,11 @@
 -keep class com.swmansion.reanimated.** { *; }
 -keep class com.facebook.react.turbomodule.** { *; }
 
+# Adapty & Play Billing
+-keep class com.adapty.** { *; }
+-dontwarn com.adapty.**
+
+# Google Mobile Ads
+-keep class com.google.android.gms.ads.** { *; }
+
 # Add any project specific keep options here:

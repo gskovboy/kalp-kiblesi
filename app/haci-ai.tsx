@@ -20,11 +20,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { Shadow } from '@/constants/theme';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useSupporter } from '@/contexts/SupporterContext';
+import { GeminiService, GeminiServiceError, ChatMessage } from '@/services/geminiService';
+import { useRewardedAd } from '@/components/ads/RewardedAd';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 const FREE_MSG_LIMIT = 5;      // free messages per session
 const REWARDED_MSG_BONUS = 3;  // extra messages after watching a rewarded ad
-const REWARDED_AD_DURATION = 5; // seconds of simulated rewarded ad
 
 // ── Types ────────────────────────────────────────────────────────────────────
 interface Message {
@@ -45,7 +46,7 @@ const QUICK_CHIPS = [
   { icon: '🌟', text: 'Ramazan ayının fazileti nedir?' },
 ];
 
-const SYSTEM_PROMPT = `Sen NurYolu AI'sın - İslami konularda uzman, nazik ve bilgili bir asistansın.
+const SYSTEM_PROMPT = `Sen Kalp Kıblesi AI'sın - İslami konularda uzman, nazik ve bilgili bir asistansın.
 Türkçe cevap veriyorsun. Kuran ayetleri, hadisler ve İslam alimleri kaynaklarından faydalanarak
 doğru ve kapsamlı bilgi sunuyorsun. Cevaplarında hem Türkçe hem de Arapça alıntılar yapabilirsin.
 Her zaman saygılı, güven verici ve dini değerlere uygun bir dil kullanıyorsun.
@@ -94,125 +95,6 @@ function TypingDots({ color }: { color: string }) {
   );
 }
 
-// ── Rewarded Ad Modal ─────────────────────────────────────────────────────────
-function RewardedAdModal({
-  visible,
-  onGranted,
-  onDismiss,
-}: {
-  visible: boolean;
-  onGranted: () => void;
-  onDismiss: () => void;
-}) {
-  const [countdown, setCountdown] = useState(REWARDED_AD_DURATION);
-  const [watching, setWatching] = useState(false);
-  const [done, setDone] = useState(false);
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const progressAnim = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    if (!visible) {
-      setWatching(false);
-      setDone(false);
-      setCountdown(REWARDED_AD_DURATION);
-      if (intervalRef.current) clearInterval(intervalRef.current);
-      progressAnim.setValue(0);
-    }
-  }, [visible, progressAnim]);
-
-  const startWatching = () => {
-    setWatching(true);
-    Animated.timing(progressAnim, {
-      toValue: 1,
-      duration: REWARDED_AD_DURATION * 1000,
-      useNativeDriver: false,
-    }).start();
-
-    intervalRef.current = setInterval(() => {
-      setCountdown((prev) => {
-        if (prev <= 1) {
-          if (intervalRef.current) clearInterval(intervalRef.current);
-          setDone(true);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-  };
-
-  const handleClaim = () => {
-    onGranted();
-  };
-
-  return (
-    <Modal visible={visible} transparent animationType="fade" statusBarTranslucent>
-      <View style={rewardedStyles.backdrop}>
-        <View style={rewardedStyles.container}>
-          {/* Header */}
-          <View style={rewardedStyles.header}>
-            <Text style={rewardedStyles.headerTitle}>🎁 Ücretsiz Mesajlar Kazan</Text>
-          </View>
-
-          {!watching && !done && (
-            <View style={rewardedStyles.body}>
-              <Text style={rewardedStyles.bodyEmoji}>📺</Text>
-              <Text style={rewardedStyles.bodyTitle}>Kısa Reklam İzle</Text>
-              <Text style={rewardedStyles.bodyText}>
-                {REWARDED_AD_DURATION} saniyelik kısa bir reklam izleyerek {REWARDED_MSG_BONUS} mesaj hakkı kazanabilirsiniz.
-              </Text>
-              <TouchableOpacity style={rewardedStyles.watchBtn} onPress={startWatching}>
-                <Ionicons name="play-circle" size={22} color="#fff" />
-                <Text style={rewardedStyles.watchBtnText}>Reklam İzle ({REWARDED_AD_DURATION}s)</Text>
-              </TouchableOpacity>
-              <TouchableOpacity onPress={onDismiss} style={rewardedStyles.cancelLink}>
-                <Text style={rewardedStyles.cancelText}>Vazgeç</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-
-          {watching && !done && (
-            <View style={rewardedStyles.body}>
-              <View style={rewardedStyles.adPlaceholder}>
-                <Text style={rewardedStyles.adPlaceholderText}>📺</Text>
-                <Text style={rewardedStyles.adPlaceholderLabel}>Reklam oynatılıyor...</Text>
-              </View>
-              {/* Progress bar */}
-              <View style={rewardedStyles.progressTrack}>
-                <Animated.View
-                  style={[
-                    rewardedStyles.progressFill,
-                    {
-                      width: progressAnim.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: ['0%', '100%'],
-                      }),
-                    },
-                  ]}
-                />
-              </View>
-              <Text style={rewardedStyles.countdownText}>{countdown} saniye kaldı...</Text>
-            </View>
-          )}
-
-          {done && (
-            <View style={rewardedStyles.body}>
-              <Text style={rewardedStyles.doneEmoji}>✅</Text>
-              <Text style={rewardedStyles.doneTitle}>Tebrikler!</Text>
-              <Text style={rewardedStyles.doneText}>
-                {REWARDED_MSG_BONUS} mesaj hakkı kazandınız.
-              </Text>
-              <TouchableOpacity style={rewardedStyles.claimBtn} onPress={handleClaim}>
-                <Ionicons name="gift" size={20} color="#fff" />
-                <Text style={rewardedStyles.claimBtnText}>Hakkı Kullan</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-        </View>
-      </View>
-    </Modal>
-  );
-}
-
 // ── Message Limit Modal ───────────────────────────────────────────────────────
 function MessageLimitModal({
   visible,
@@ -254,7 +136,7 @@ function MessageLimitModal({
           >
             <Ionicons name="heart" size={18} color="#C9A84C" />
             <Text style={limitStyles.purchaseBtnText}>
-              Destekçi Ol — Sınırsız NurYolu AI
+              Destekçi Ol — Sınırsız Kalp Kıblesi AI
             </Text>
           </TouchableOpacity>
 
@@ -273,12 +155,13 @@ export default function HaciAIScreen() {
   const router = useRouter();
   const { C } = useTheme();
   const { isSupporter } = useSupporter();
+  const { isLoaded: adLoaded, showRewardedAd } = useRewardedAd();
 
   const [messages, setMessages] = useState<Message[]>([
     {
       id: '0',
       role: 'assistant',
-      text: 'Esselamü Aleyküm ve Rahmetullahi ve Berakatüh! 🌙\n\nBen NurYolu AI, İslami sorularınızda yanınızdayım. Namaz, ibadet, Kuran-ı Kerim, hadisler ve daha fazlası hakkında sormak istediğiniz her şeyi sorabilirsiniz.',
+      text: 'Esselamü Aleyküm ve Rahmetullahi ve Berakatüh! 🌙\n\nBen Kalp Kıblesi AI, İslami sorularınızda yanınızdayım. Namaz, ibadet, Kuran-ı Kerim, hadisler ve daha fazlası hakkında sormak istediğiniz her şeyi sorabilirsiniz.',
       timestamp: new Date(),
     },
   ]);
@@ -287,7 +170,6 @@ export default function HaciAIScreen() {
   const [userMessageCount, setUserMessageCount] = useState(0);
   const [bonusMessages, setBonusMessages] = useState(0);
   const [showLimitModal, setShowLimitModal] = useState(false);
-  const [showRewardedModal, setShowRewardedModal] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const listRef = useRef<FlatList>(null);
 
@@ -338,11 +220,22 @@ export default function HaciAIScreen() {
 
     setIsGenerating(true);
     try {
-      // Simulation of AI Response - In production, replace with actual LLM API call
-      // Example: const response = await callYourAIEndpoint(msgText);
-      await new Promise(resolve => setTimeout(resolve, 1500));
+      // Create history for context
+      const history = messages
+        .filter(m => m.role !== 'system')
+        .slice(-6) // Send last 6 messages for context
+        .map(m => ({
+          role: m.role as 'user' | 'assistant',
+          content: m.text
+        }));
 
-      const response = "Ben NurYolu İslami Asistanı olarak size yardımcı olmak için buradayım. Henüz yapay zeka entegrasyonu tamamlanmadı ancak geliştirme süreci devam ediyor. Bu mesaj bir yer tutucudur.";
+      const chatMessages: ChatMessage[] = [
+        { role: 'system', content: SYSTEM_PROMPT },
+        ...history,
+        { role: 'user', content: msgText }
+      ];
+
+      const response = await GeminiService.chat(chatMessages);
 
       const assistantMsg: Message = {
         id: (Date.now() + 1).toString(),
@@ -352,17 +245,45 @@ export default function HaciAIScreen() {
       };
       setMessages((prev) => [...prev, assistantMsg]);
     } catch (error) {
-      Alert.alert('Hata', 'Yanıt alınırken bir sorun oluştu.');
+      let message = 'Kalp Kıblesi AI şu an meşgul. Lütfen biraz sonra tekrar deneyin.';
+      if (error instanceof GeminiServiceError) {
+        if (error.code === 'NETWORK_ERROR') {
+          message = 'İnternet bağlantısı yok. Lütfen bağlantınızı kontrol edip tekrar deneyin.';
+        } else if (error.code === 'RATE_LIMITED') {
+          message = 'Şu an çok fazla istek var. Lütfen birkaç saniye sonra tekrar deneyin.';
+        } else if (error.code === 'MISSING_API_KEY') {
+          message = __DEV__
+            ? 'Gemini API anahtarı bulunamadı. .env dosyasına EXPO_PUBLIC_GEMINI_API_KEY ekleyin.'
+            : 'Kalp Kıblesi AI şu an kullanılamıyor. Lütfen daha sonra tekrar deneyin.';
+        }
+        if (__DEV__) console.warn('Gemini error:', error.code, error.message);
+      }
+      // Refund the message credit since no answer was delivered
+      if (!isSupporter) {
+        setUserMessageCount((prev) => Math.max(0, prev - 1));
+      }
+      Alert.alert('Hata', message);
     } finally {
       setIsGenerating(false);
     }
   };
 
   const handleRewardedAdGranted = () => {
-    setShowRewardedModal(false);
-    setShowLimitModal(false);
     setBonusMessages((prev) => prev + REWARDED_MSG_BONUS);
     Alert.alert('🎁 Kazandınız!', `${REWARDED_MSG_BONUS} mesaj hakkı eklendi.`, [{ text: 'Harika!' }]);
+  };
+
+  const startWatchingAd = async () => {
+    setShowLimitModal(false);
+
+    if (adLoaded) {
+      const shown = await showRewardedAd(handleRewardedAdGranted);
+      if (!shown) {
+        Alert.alert('Hata', 'Reklam şu an yüklenemedi. Lütfen daha sonra tekrar deneyin.');
+      }
+    } else {
+      Alert.alert('Reklam Hazır Değil', 'Henüz bir reklam hazır değil. Lütfen birkaç saniye bekleyip tekrar deneyin.');
+    }
   };
 
   const renderMessage = ({ item, index }: { item: Message; index: number }) => {
@@ -380,7 +301,7 @@ export default function HaciAIScreen() {
         )}
         <View style={styles.bubbleWrapper}>
           {!isUser && showAvatar && (
-            <Text style={[styles.assistantNameLabel, { color: C.primary }]}>NurYolu AI</Text>
+            <Text style={[styles.assistantNameLabel, { color: C.primary }]}>Kalp Kıblesi AI</Text>
           )}
           <View style={[
             styles.bubble,
@@ -418,7 +339,7 @@ export default function HaciAIScreen() {
             <Text style={styles.headerAvatarText}>🕌</Text>
           </View>
           <View>
-            <Text style={[styles.headerTitle, { color: C.text }]}>NurYolu AI</Text>
+            <Text style={[styles.headerTitle, { color: C.text }]}>Kalp Kıblesi AI</Text>
             <Text style={[styles.headerSubtitle, { color: C.textMuted }]}>İslami Asistan</Text>
           </View>
         </View>
@@ -535,7 +456,7 @@ export default function HaciAIScreen() {
                 handleSend();
               }
             }}
-            disabled={!input.trim() || isGenerating}
+            disabled={isGenerating || (isSupporter ? !input.trim() : remaining > 0 && !input.trim())}
           >
             {!isSupporter && remaining === 0 ? (
               <Ionicons name="lock-closed" size={18} color="#fff" />
@@ -549,23 +470,13 @@ export default function HaciAIScreen() {
       {/* Message Limit Modal */}
       <MessageLimitModal
         visible={showLimitModal}
-        onWatchAd={() => {
-          setShowLimitModal(false);
-          setShowRewardedModal(true);
-        }}
+        onWatchAd={startWatchingAd}
         onPurchase={() => {
           setShowLimitModal(false);
           router.push('/premium');
         }}
         onDismiss={() => setShowLimitModal(false)}
         C={C}
-      />
-
-      {/* Rewarded Ad Modal */}
-      <RewardedAdModal
-        visible={showRewardedModal}
-        onGranted={handleRewardedAdGranted}
-        onDismiss={() => setShowRewardedModal(false)}
       />
     </View>
   );
@@ -663,53 +574,6 @@ const styles = StyleSheet.create({
     fontSize: 15, maxHeight: 120, borderWidth: 1,
   },
   sendBtn: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', ...Shadow.sm },
-});
-
-const rewardedStyles = StyleSheet.create({
-  backdrop: {
-    flex: 1, backgroundColor: 'rgba(0,0,0,0.75)',
-    alignItems: 'center', justifyContent: 'center', padding: 24,
-  },
-  container: {
-    width: '100%', maxWidth: 360, backgroundColor: '#fff',
-    borderRadius: 24, overflow: 'hidden',
-  },
-  header: {
-    backgroundColor: '#1B6B4A', padding: 16, alignItems: 'center',
-  },
-  headerTitle: { fontSize: 16, fontWeight: '800', color: '#fff' },
-  body: { padding: 24, alignItems: 'center', gap: 14 },
-  bodyEmoji: { fontSize: 48 },
-  bodyTitle: { fontSize: 18, fontWeight: '700', color: '#1C2B2B' },
-  bodyText: { fontSize: 14, color: '#7A9090', textAlign: 'center', lineHeight: 20 },
-  watchBtn: {
-    flexDirection: 'row', alignItems: 'center', gap: 8,
-    backgroundColor: '#1B6B4A', borderRadius: 14,
-    paddingHorizontal: 24, paddingVertical: 14, marginTop: 4,
-  },
-  watchBtnText: { fontSize: 15, fontWeight: '700', color: '#fff' },
-  cancelLink: { marginTop: 4 },
-  cancelText: { fontSize: 13, color: '#7A9090', textDecorationLine: 'underline' },
-  adPlaceholder: {
-    width: '100%', height: 120, backgroundColor: '#E8F5EE',
-    borderRadius: 14, alignItems: 'center', justifyContent: 'center', gap: 8,
-  },
-  adPlaceholderText: { fontSize: 36 },
-  adPlaceholderLabel: { fontSize: 13, color: '#1B6B4A', fontWeight: '600' },
-  progressTrack: {
-    width: '100%', height: 6, backgroundColor: '#E4DDD0', borderRadius: 3, overflow: 'hidden',
-  },
-  progressFill: { height: '100%', backgroundColor: '#1B6B4A', borderRadius: 3 },
-  countdownText: { fontSize: 13, color: '#7A9090' },
-  doneEmoji: { fontSize: 48 },
-  doneTitle: { fontSize: 20, fontWeight: '800', color: '#1B6B4A' },
-  doneText: { fontSize: 14, color: '#7A9090', textAlign: 'center' },
-  claimBtn: {
-    flexDirection: 'row', alignItems: 'center', gap: 8,
-    backgroundColor: '#C9A84C', borderRadius: 14,
-    paddingHorizontal: 28, paddingVertical: 14, marginTop: 4,
-  },
-  claimBtnText: { fontSize: 15, fontWeight: '700', color: '#fff' },
 });
 
 const limitStyles = StyleSheet.create({

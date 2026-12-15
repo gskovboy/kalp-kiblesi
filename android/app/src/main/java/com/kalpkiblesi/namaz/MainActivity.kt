@@ -1,4 +1,4 @@
-package com.nuryolu.namaz
+package com.kalpkiblesi.namaz
 import expo.modules.splashscreen.SplashScreenManager
 
 import android.os.Build

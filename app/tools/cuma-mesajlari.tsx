@@ -63,7 +63,7 @@ function MessageCard({
         </TouchableOpacity>
         <TouchableOpacity style={[styles.cardBtn, styles.shareCardBtn]} onPress={handleShare}>
           <Ionicons name="share-social-outline" size={14} color="rgba(255,255,255,0.9)" />
-          <Text style={styles.cardBtnText}>Paylas</Text>
+          <Text style={styles.cardBtnText}>Paylaş</Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -81,7 +81,7 @@ export default function CumaMesajlariScreen() {
   const handleShare = async (message: FridayMessage) => {
     try {
       await Share.share({
-        message: `${message.arabicQuote ? message.arabicQuote + '\n\n' : ''}${message.message}\n\n\u{1F319} Hayirli Cumalar! #CumaMubarek #NurYolu`,
+        message: `${message.arabicQuote ? message.arabicQuote + '\n\n' : ''}${message.message}\n\n\u{1F319} Hayırlı Cumalar! #CumaMübarek #KalpKıblesi`,
       });
     } catch {}
   };
@@ -93,9 +93,10 @@ export default function CumaMesajlariScreen() {
   };
 
   const handleShareCustom = async () => {
+    if (!customText.trim()) return;
     try {
       await Share.share({
-        message: `${customText}\n\n\u{1F319} Hayirli Cumalar! #CumaMubarek #NurYolu`,
+        message: `${customText.trim()}\n\n\u{1F319} Hayırlı Cumalar! #CumaMübarek #KalpKıblesi`,
       });
     } catch {}
     setCustomModal(false);
@@ -107,13 +108,13 @@ export default function CumaMesajlariScreen() {
         <TouchableOpacity style={[styles.backBtn, { backgroundColor: C.card }]} onPress={() => router.back()}>
           <Ionicons name="arrow-back" size={22} color={C.text} />
         </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: C.text }]}>Cuma Mesajlari</Text>
+        <Text style={[styles.headerTitle, { color: C.text }]}>Cuma Mesajları</Text>
         <View style={{ width: 40 }} />
       </View>
 
       {/* Info Banner */}
       <View style={[styles.infoBanner, { backgroundColor: C.green50, borderColor: C.green100 }]}>
-        <Text style={[styles.infoText, { color: C.primaryDark }]}>Hazir mesajlari paylasin veya kisilestirin {'\u{1F319}'}</Text>
+        <Text style={[styles.infoText, { color: C.primaryDark }]}>Hazır mesajları paylaşın veya kişiselleştirin {'\u{1F319}'}</Text>
       </View>
 
       <FlatList
@@ -139,9 +140,9 @@ export default function CumaMesajlariScreen() {
             <TouchableOpacity onPress={() => setCustomModal(false)}>
               <Ionicons name="close" size={24} color={C.text} />
             </TouchableOpacity>
-            <Text style={[styles.customModalTitle, { color: C.text }]}>Mesaji Duzenle</Text>
+            <Text style={[styles.customModalTitle, { color: C.text }]}>Mesajı Düzenle</Text>
             <TouchableOpacity style={[styles.customShareBtn, { backgroundColor: C.primary }]} onPress={handleShareCustom}>
-              <Text style={styles.customShareBtnText}>Paylas</Text>
+              <Text style={styles.customShareBtnText}>Paylaş</Text>
             </TouchableOpacity>
           </View>
 
@@ -155,14 +156,14 @@ export default function CumaMesajlariScreen() {
           )}
 
           <View style={styles.customFormArea}>
-            <Text style={[styles.customLabel, { color: C.text }]}>Mesajinizi Duzenleyin</Text>
+            <Text style={[styles.customLabel, { color: C.text }]}>Mesajınızı Düzenleyin</Text>
             <TextInput
               style={[styles.customInput, { backgroundColor: C.card, color: C.text, borderColor: C.border }]}
               value={customText}
               onChangeText={setCustomText}
               multiline
               textAlignVertical="top"
-              placeholder="Mesajinizi yazin..."
+              placeholder="Mesajınızı yazın..."
               placeholderTextColor={C.textMuted}
             />
           </View>

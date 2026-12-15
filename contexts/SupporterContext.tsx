@@ -1,5 +1,4 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { Alert } from 'react-native';
 import { adapty } from 'react-native-adapty';
 import type { AdaptyPaywallProduct } from 'react-native-adapty';
 
@@ -11,7 +10,7 @@ interface SupporterContextValue {
   isSupporterLoading: boolean;
   lifetimeProduct: AdaptyPaywallProduct | null;
   lifetimePriceString: string;
-  checkSupporterStatus: () => Promise<void>;
+  checkSupporterStatus: () => Promise<boolean>;
   purchaseLifetime: () => Promise<boolean>;
   restorePurchases: () => Promise<boolean>;
 }
@@ -21,7 +20,7 @@ const SupporterContext = createContext<SupporterContextValue>({
   isSupporterLoading: true,
   lifetimeProduct: null,
   lifetimePriceString: '₺199',
-  checkSupporterStatus: async () => {},
+  checkSupporterStatus: async () => false,
   purchaseLifetime: async () => false,
   restorePurchases: async () => false,
 });
@@ -67,47 +66,44 @@ export function SupporterProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const checkSupporterStatus = async () => {
+  const checkSupporterStatus = async (): Promise<boolean> => {
     try {
       const profile = await adapty.getProfile();
       const access = profile?.accessLevels?.['premium'];
-      setIsSupporter(!!access?.isActive);
+      const active = !!access?.isActive;
+      setIsSupporter(active);
+      return active;
     } catch {
       setIsSupporter(false);
+      return false;
     }
   };
 
   const purchaseLifetime = async (): Promise<boolean> => {
     if (!lifetimeProduct) {
-      // Fallback for development
-      Alert.alert(
-        '✨ NurYolu Destekçisi Oldunuz!',
-        'Hayırlı olsun! Tüm özelliklere erişiminiz açıldı ve reklamlar kaldırıldı.',
-        [{ text: 'Teşekkürler' }]
-      );
-      setIsSupporter(true);
-      return true;
-    }
-    try {
-      const result = await adapty.makePurchase(lifetimeProduct);
-      if (result.type === 'success') {
+      if (__DEV__) {
+        // Development-only simulation so the supporter flow can be tested without a store product
         setIsSupporter(true);
         return true;
       }
-      return false;
-    } catch (err) {
-      throw err;
+      throw new Error(
+        'Satın alma şu an kullanılamıyor. Lütfen internet bağlantınızı kontrol edip daha sonra tekrar deneyin.'
+      );
     }
+    const result = await adapty.makePurchase(lifetimeProduct);
+    if (result.type === 'success') {
+      setIsSupporter(true);
+      return true;
+    }
+    return false;
   };
 
   const restorePurchases = async (): Promise<boolean> => {
-    try {
-      await adapty.restorePurchases();
-      await checkSupporterStatus();
-      return true;
-    } catch {
-      return false;
+    if (!ADAPTY_API_KEY) {
+      throw new Error('Mağaza satın alma sistemi henüz yapılandırılmadı.');
     }
+    await adapty.restorePurchases();
+    return await checkSupporterStatus();
   };
 
   return (

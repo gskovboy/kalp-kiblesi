@@ -9,13 +9,15 @@ import {
   initializeNotifications,
   setupDhikrNotificationResponseHandler,
 } from '@/lib/notifications';
+import { initializeAds } from '@/components/ads/initializeAds';
 
 function AppStack() {
   const { isDark } = useTheme();
 
   useEffect(() => {
-    // Initialize notification system (categories, channels)
+    // Initialize notification system (categories, channels) and AdMob SDK
     initializeNotifications();
+    initializeAds();
 
     // Set up interactive notification response handler for dhikr actions
     const subscription = setupDhikrNotificationResponseHandler();
@@ -46,8 +48,8 @@ function AppStack() {
         <Stack.Screen name="tools/cuma-mesajlari" />
         <Stack.Screen name="tools/en-yakin-cami" />
         <Stack.Screen name="haci-ai" options={{ animation: 'slide_from_bottom' }} />
-        <Stack.Screen name="wallpapers" />
         <Stack.Screen name="settings" options={{ animation: 'slide_from_bottom' }} />
+        <Stack.Screen name="privacy-policy" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="premium" options={{ animation: 'slide_from_bottom' }} />
       </Stack>
     </>

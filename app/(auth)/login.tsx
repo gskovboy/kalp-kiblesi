@@ -65,7 +65,7 @@ export default function LoginScreen() {
           <View style={[styles.logo, { backgroundColor: C.primary }]}>
             <Text style={styles.logoEmoji}>🌙</Text>
           </View>
-          <Text style={[styles.appName, { color: C.text }]}>NurYolu</Text>
+          <Text style={[styles.appName, { color: C.text }]}>Kalp Kıblesi</Text>
           <Text style={[styles.tagline, { color: C.textMuted }]}>{'Dua Kardeşliği\'ne Katılın'}</Text>
         </View>
 
@@ -141,7 +141,7 @@ const styles = StyleSheet.create({
   form: { gap: 14 },
   inputWrapper: { flexDirection: 'row', alignItems: 'center', borderRadius: 14, paddingHorizontal: 14, borderWidth: 1, ...Shadow.sm },
   inputIcon: { marginRight: 8 },
-  input: { paddingVertical: 14, fontSize: 15 },
+  input: { flex: 1, paddingVertical: 14, fontSize: 15 },
   eyeBtn: { padding: 4 },
   loginBtn: { borderRadius: 16, paddingVertical: 16, alignItems: 'center', ...Shadow.md, marginTop: 4 },
   loginBtnText: { color: '#fff', fontSize: 16, fontWeight: '700' },

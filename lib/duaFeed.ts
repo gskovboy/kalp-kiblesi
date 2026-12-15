@@ -1,4 +1,9 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase, isSupabaseConfigured } from './supabase';
+
+const BLOCKED_AUTHORS_KEY = '@kalpkiblesi_blocked_authors';
+const HIDDEN_POSTS_KEY = '@kalpkiblesi_hidden_posts';
+const HIDDEN_COMMENTS_KEY = '@kalpkiblesi_hidden_comments';
 
 // ============================================================
 // Types
@@ -9,6 +14,7 @@ export interface DuaPost {
   content: string;
   author_name: string;
   is_anonymous: boolean;
+  category?: string;
   amin_count: number;
   created_at: string;
 }
@@ -29,6 +35,7 @@ export interface CreatePostInput {
   content: string;
   author_name: string;
   is_anonymous?: boolean;
+  category?: string;
 }
 
 export interface CreateCommentInput {
@@ -36,6 +43,18 @@ export interface CreateCommentInput {
   content: string;
   author_name: string;
 }
+
+export interface BlockedAuthor {
+  key: string;
+  label: string;
+}
+
+export const REPORT_REASONS = [
+  'Uygunsuz veya saygısız içerik',
+  'Spam veya reklam',
+  'Nefret söylemi veya taciz',
+  'Yanıltıcı veya zararlı içerik',
+] as const;
 
 // ============================================================
 // Posts
@@ -72,17 +91,45 @@ export async function fetchDuaPostWithComments(postId: string): Promise<DuaPostW
 
 export async function createDuaPost(input: CreatePostInput): Promise<DuaPost> {
   if (!isSupabaseConfigured) throw new Error('Supabase not configured');
+  const basePayload = {
+    content: input.content.trim(),
+    author_name: input.author_name.trim(),
+    is_anonymous: input.is_anonymous ?? false,
+    amin_count: 0,
+  };
+
+  const payloadWithCategory = input.category
+    ? { ...basePayload, category: input.category }
+    : basePayload;
+
   const { data, error } = await supabase
     .from('dua_posts')
-    .insert({
-      content: input.content.trim(),
-      author_name: input.author_name.trim(),
-      is_anonymous: input.is_anonymous ?? false,
-      amin_count: 0,
-    })
+    .insert(payloadWithCategory)
     .select()
     .single();
-  if (error) throw new Error(`Failed to create dua post: ${error.message}`);
+
+  if (error) {
+    const isMissingCategoryColumn =
+      input.category &&
+      (error.code === 'PGRST204' ||
+        error.code === '42703' ||
+        error.message.toLowerCase().includes('category'));
+
+    if (isMissingCategoryColumn) {
+      const retry = await supabase
+        .from('dua_posts')
+        .insert(basePayload)
+        .select()
+        .single();
+      if (retry.error) {
+        throw new Error(`Failed to create dua post: ${retry.error.message}`);
+      }
+      return retry.data;
+    }
+
+    throw new Error(`Failed to create dua post: ${error.message}`);
+  }
+
   return data;
 }
 
@@ -135,6 +182,100 @@ export async function createDuaComment(input: CreateCommentInput): Promise<DuaCo
     .single();
   if (error) throw new Error(`Failed to create comment: ${error.message}`);
   return data;
+}
+
+// ============================================================
+// Moderation (Report & Block)
+// ============================================================
+
+export function normalizeAuthorKey(authorName: string): string {
+  return authorName.trim().toLocaleLowerCase('tr-TR');
+}
+
+export async function getBlockedAuthors(): Promise<BlockedAuthor[]> {
+  try {
+    const raw = await AsyncStorage.getItem(BLOCKED_AUTHORS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function blockAuthor(authorName: string): Promise<BlockedAuthor[]> {
+  const key = normalizeAuthorKey(authorName);
+  const current = await getBlockedAuthors();
+  if (!key || current.some((item) => item.key === key)) return current;
+  const next = [...current, { key, label: authorName.trim() }];
+  await AsyncStorage.setItem(BLOCKED_AUTHORS_KEY, JSON.stringify(next));
+  return next;
+}
+
+export async function unblockAuthor(key: string): Promise<BlockedAuthor[]> {
+  const current = await getBlockedAuthors();
+  const next = current.filter((item) => item.key !== key);
+  await AsyncStorage.setItem(BLOCKED_AUTHORS_KEY, JSON.stringify(next));
+  return next;
+}
+
+export function isAuthorBlocked(authorName: string, blocked: BlockedAuthor[]): boolean {
+  const key = normalizeAuthorKey(authorName);
+  return blocked.some((item) => item.key === key);
+}
+
+async function getIdList(storageKey: string): Promise<string[]> {
+  try {
+    const raw = await AsyncStorage.getItem(storageKey);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+async function addIdToList(storageKey: string, id: string): Promise<string[]> {
+  const current = await getIdList(storageKey);
+  if (current.includes(id)) return current;
+  const next = [...current, id];
+  await AsyncStorage.setItem(storageKey, JSON.stringify(next));
+  return next;
+}
+
+export const getHiddenPostIds = () => getIdList(HIDDEN_POSTS_KEY);
+export const hidePostId = (postId: string) => addIdToList(HIDDEN_POSTS_KEY, postId);
+export const getHiddenCommentIds = () => getIdList(HIDDEN_COMMENTS_KEY);
+export const hideCommentId = (commentId: string) => addIdToList(HIDDEN_COMMENTS_KEY, commentId);
+
+export async function reportDuaContent(input: {
+  postId?: string;
+  commentId?: string;
+  reason: string;
+  details?: string;
+}): Promise<void> {
+  if (input.postId) {
+    await hidePostId(input.postId);
+  }
+  if (input.commentId) {
+    await hideCommentId(input.commentId);
+  }
+
+  if (!isSupabaseConfigured) return;
+
+  try {
+    const { data: sessionData } = await supabase.auth.getSession();
+    const reporterId = sessionData.session?.user?.id ?? null;
+    await supabase.from('dua_reports').insert({
+      post_id: input.postId ?? null,
+      comment_id: input.commentId ?? null,
+      reason: input.reason,
+      details: input.details?.trim() || null,
+      reporter_user_id: reporterId,
+    });
+  } catch {
+    // Local hide already applied; ignore if remote table is not yet migrated
+  }
 }
 
 // ============================================================

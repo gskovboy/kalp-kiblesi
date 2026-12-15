@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -11,18 +11,35 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Location from 'expo-location';
 import { Shadow } from '@/constants/theme';
-import { useTheme, THEMES, ThemeName } from '@/contexts/ThemeContext';
+import { useTheme } from '@/contexts/ThemeContext';
 import { useSupporter } from '@/contexts/SupporterContext';
 import {
+  hasNotificationPermission,
   scheduleDhikrReminder,
   cancelDhikrReminders,
   isDhikrReminderEnabled,
   requestNotificationPermissions,
+  scheduleAzanNotifications,
+  cancelAzanNotifications,
+  scheduleFridayReminder,
+  cancelFridayReminder,
+  scheduleDailyVerseNotifications,
+  cancelDailyVerseNotifications,
+  syncNotificationsWithSavedSettings,
 } from '@/lib/notifications';
+import {
+  getCurrentAuthUser,
+  signOutAccount,
+  deleteAccountAndData,
+  AuthUserSummary,
+} from '@/lib/account';
+import { isSupabaseConfigured } from '@/lib/supabase';
+import { getBlockedAuthors, unblockAuthor, BlockedAuthor } from '@/lib/duaFeed';
 import BannerAd from '@/components/ads/BannerAd';
 
 const SETTINGS_KEY = '@nuryolu_settings';
@@ -55,24 +72,39 @@ const DEFAULT_SETTINGS: Settings = {
 
 const CITIES = ['İstanbul', 'Ankara', 'İzmir', 'Bursa', 'Antalya', 'Adana', 'Konya', 'Gaziantep', 'Kayseri', 'Trabzon'];
 
-const THEME_ORDER: ThemeName[] = ['zumrut', 'kabe', 'medine'];
-
 export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { C, themeName, setTheme } = useTheme();
+  const { C, isDark, setTheme, resetTheme } = useTheme();
   const { isSupporter, isSupporterLoading, purchaseLifetime, restorePurchases } = useSupporter();
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [cityInput, setCityInput] = useState('');
   const [editingCity, setEditingCity] = useState(false);
   const [isPurchasing, setIsPurchasing] = useState(false);
+  const [notificationPermGranted, setNotificationPermGranted] = useState(true);
+  const [authUser, setAuthUser] = useState<AuthUserSummary | null>(null);
+  const [blockedAuthors, setBlockedAuthors] = useState<BlockedAuthor[]>([]);
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+
+  const refreshAccountAndModeration = useCallback(() => {
+    getCurrentAuthUser().then(setAuthUser);
+    getBlockedAuthors().then(setBlockedAuthors);
+  }, []);
 
   useEffect(() => {
     loadSettings();
     isDhikrReminderEnabled().then((enabled) => {
       setSettings((prev) => ({ ...prev, dhikrReminder: enabled }));
     });
-  }, []);
+    hasNotificationPermission().then(setNotificationPermGranted);
+    refreshAccountAndModeration();
+  }, [refreshAccountAndModeration]);
+
+  useFocusEffect(
+    useCallback(() => {
+      refreshAccountAndModeration();
+    }, [refreshAccountAndModeration])
+  );
 
   const loadSettings = async () => {
     // Try new key first, then migrate from old key
@@ -97,19 +129,46 @@ export default function SettingsScreen() {
     await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(newSettings));
   };
 
-  const saveCity = () => {
-    if (!cityInput.trim()) { Alert.alert('Hata', 'Şehir adı boş olamaz.'); return; }
-    updateSetting('city', cityInput.trim());
-    setEditingCity(false);
-  };
-
-  const handleThemeSelect = async (name: ThemeName) => {
-    const theme = THEMES[name];
-    if (theme.isPremium && !isSupporter) {
-      router.push('/premium');
+  const handleGrantNotificationPermission = async () => {
+    const granted = await requestNotificationPermissions();
+    setNotificationPermGranted(granted);
+    if (!granted) {
+      Alert.alert(
+        'Bildirim İzni Gerekli',
+        'Ezan vakti ve hatırlatıcı bildirimleri için cihaz ayarlarından bildirim izni verin.'
+      );
       return;
     }
-    await setTheme(name);
+    await syncNotificationsWithSavedSettings({ requestPermission: false });
+    Alert.alert('Bildirimler Aktif', 'Seçili tüm bildirimleriniz zamanlandı.');
+  };
+
+  const handleAutoLocationChange = async (enabled: boolean) => {
+    if (enabled) {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('Konum İzni', 'Otomatik konum için konum izni gereklidir.');
+        return;
+      }
+    }
+    await updateSetting('autoLocation', enabled);
+    if (settings.azanNotification && notificationPermGranted) {
+      await scheduleAzanNotifications(false);
+    }
+  };
+
+  const applyCity = async (city: string) => {
+    await updateSetting('city', city);
+    if (settings.azanNotification && notificationPermGranted) {
+      await scheduleAzanNotifications(false);
+    }
+  };
+
+  const saveCity = async () => {
+    if (!cityInput.trim()) { Alert.alert('Hata', 'Şehir adı boş olamaz.'); return; }
+    const trimmed = cityInput.trim();
+    setEditingCity(false);
+    await applyCity(trimmed);
   };
 
   const handleSupporterPurchase = async () => {
@@ -118,7 +177,7 @@ export default function SettingsScreen() {
       const success = await purchaseLifetime();
       if (success) {
         Alert.alert(
-          '🌿 NurYolu Destekçisi Oldunuz!',
+          '🌿 Kalp Kıblesi Destekçisi Oldunuz!',
           'Hayırlı olsun! Tüm reklamlar kaldırıldı. Allah kabul etsin! 🤲',
           [{ text: 'Âmîn' }]
         );
@@ -133,13 +192,82 @@ export default function SettingsScreen() {
   const handleRestore = async () => {
     try {
       setIsPurchasing(true);
-      await restorePurchases();
-      Alert.alert('Başarılı', 'Satın almalarınız geri yüklendi.');
-    } catch {
-      Alert.alert('Hata', 'Geri yükleme başarısız oldu.');
+      const restored = await restorePurchases();
+      if (restored) {
+        Alert.alert('Başarılı', 'Satın almalarınız geri yüklendi.');
+      } else {
+        Alert.alert('Bilgi', 'Bu hesapta aktif bir destekçi satın alması bulunamadı.');
+      }
+    } catch (err) {
+      Alert.alert('Hata', err instanceof Error ? err.message : 'Geri yükleme başarısız oldu.');
     } finally {
       setIsPurchasing(false);
     }
+  };
+
+  const handleSignOut = () => {
+    Alert.alert('Çıkış Yap', 'Hesabınızdan çıkış yapmak istiyor musunuz?', [
+      { text: 'Vazgeç', style: 'cancel' },
+      {
+        text: 'Çıkış Yap',
+        onPress: async () => {
+          try {
+            await signOutAccount();
+            setAuthUser(null);
+            Alert.alert('Çıkış Yapıldı', 'Hesabınızdan çıkış yapıldı.');
+          } catch (err) {
+            Alert.alert('Hata', err instanceof Error ? err.message : 'Çıkış yapılamadı.');
+          }
+        },
+      },
+    ]);
+  };
+
+  const handleDeleteAccountOrData = () => {
+    const isSignedIn = !!authUser;
+    Alert.alert(
+      isSignedIn ? 'Hesabımı Sil' : 'Yerel Verilerimi Sil',
+      isSignedIn
+        ? 'Hesabınız, profil bilgileriniz, zikir/kaza/namaz kayıtlarınız ve uygulama tercihleriniz kalıcı olarak silinecektir. Bu işlem geri alınamaz.'
+        : 'Bu cihazdaki profil bilgileriniz, zikir/kaza/namaz kayıtlarınız ve bildirim ayarlarınız kalıcı olarak silinecektir. Devam etmek istiyor musunuz?',
+      [
+        { text: 'Vazgeç', style: 'cancel' },
+        {
+          text: isSignedIn ? 'Hesabımı Kalıcı Olarak Sil' : 'Verileri Sil',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              setIsDeletingAccount(true);
+              const result = await deleteAccountAndData();
+              await resetTheme();
+              setAuthUser(null);
+              setBlockedAuthors([]);
+              setSettings(DEFAULT_SETTINGS);
+              setCityInput(DEFAULT_SETTINGS.city);
+              Alert.alert(
+                'İşlem Tamamlandı',
+                result.mode === 'account_and_local'
+                  ? 'Hesabınız ve cihazınızdaki tüm verileriniz silindi.'
+                  : 'Cihazınızdaki tüm uygulama verileriniz silindi.',
+                [{ text: 'Tamam', onPress: () => router.replace('/(tabs)') }]
+              );
+            } catch (err) {
+              Alert.alert(
+                'Silme İşlemi Başarısız',
+                err instanceof Error ? err.message : 'İşlem sırasında bir hata oluştu.'
+              );
+            } finally {
+              setIsDeletingAccount(false);
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const handleUnblockAuthor = async (author: BlockedAuthor) => {
+    const next = await unblockAuthor(author.key);
+    setBlockedAuthors(next);
   };
 
   const s = StyleSheet.create({
@@ -170,33 +298,25 @@ export default function SettingsScreen() {
     appInfoTitle: { fontSize: 18, fontWeight: '700', color: C.primary },
     appInfoVersion: { fontSize: 13, color: C.textMuted },
     appInfoQuote: { fontSize: 18, color: C.gold, marginTop: 8 },
-    themesGrid: { flexDirection: 'row', gap: 10, padding: 14 },
-    themeCard: { flex: 1, borderRadius: 14, padding: 12, borderWidth: 2, borderColor: C.border, backgroundColor: C.background, alignItems: 'center', gap: 8 },
-    themeCardActive: { borderColor: C.gold },
-    themePreviewRow: { flexDirection: 'row', gap: 3, marginBottom: 2 },
-    themeColorDot: { width: 16, height: 16, borderRadius: 8 },
-    themeEmoji: { fontSize: 22 },
-    themeName: { fontSize: 13, fontWeight: '700', color: C.text },
-    themeDesc: { fontSize: 10, color: C.textMuted, textAlign: 'center', lineHeight: 14 },
-    themePremiumBadge: {
-      backgroundColor: C.gold,
-      borderRadius: 6,
-      paddingHorizontal: 6,
-      paddingVertical: 2,
-      marginTop: 2,
-    },
-    themePremiumText: { fontSize: 9, fontWeight: '800', color: '#fff', letterSpacing: 0.5 },
-    activeCheck: {
-      position: 'absolute',
-      top: 6,
-      right: 6,
-      width: 18,
-      height: 18,
-      borderRadius: 9,
-      backgroundColor: C.gold,
+    themeSegmented: { flexDirection: 'row', gap: 10, padding: 12 },
+    themeOption: {
+      flex: 1,
+      flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
+      gap: 8,
+      paddingVertical: 12,
+      borderRadius: 12,
+      borderWidth: 1.5,
+      borderColor: C.border,
+      backgroundColor: C.background,
     },
+    themeOptionActive: {
+      borderColor: C.primary,
+      backgroundColor: C.primaryBg,
+    },
+    themeOptionText: { fontSize: 14, fontWeight: '600', color: C.textMuted },
+    themeOptionTextActive: { color: C.primary, fontWeight: '700' },
   });
 
   return (
@@ -213,43 +333,39 @@ export default function SettingsScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[s.scrollContent, { paddingBottom: insets.bottom + 20 }]}
       >
-        {/* 🎨 Theme Section */}
+        {/* 🎨 Theme Section (Açık / Koyu) */}
         <View style={s.section}>
-          <Text style={s.sectionTitle}>🎨 Tema Değiştir</Text>
+          <Text style={s.sectionTitle}>🎨 Görünüm</Text>
           <View style={s.sectionCard}>
-            <View style={s.themesGrid}>
-              {THEME_ORDER.map((name) => {
-                const theme = THEMES[name];
-                const isActive = themeName === name;
-                const isLocked = theme.isPremium && !isSupporter;
-                return (
-                  <TouchableOpacity
-                    key={name}
-                    style={[s.themeCard, isActive && s.themeCardActive]}
-                    onPress={() => handleThemeSelect(name)}
-                    activeOpacity={0.7}
-                  >
-                    {isActive && (
-                      <View style={s.activeCheck}>
-                        <Ionicons name="checkmark" size={11} color="#fff" />
-                      </View>
-                    )}
-                    <Text style={s.themeEmoji}>{theme.emoji}</Text>
-                    <View style={s.themePreviewRow}>
-                      {theme.preview.map((color, i) => (
-                        <View key={i} style={[s.themeColorDot, { backgroundColor: color }]} />
-                      ))}
-                    </View>
-                    <Text style={s.themeName}>{theme.label}</Text>
-                    <Text style={s.themeDesc}>{theme.description}</Text>
-                    {isLocked && (
-                      <View style={s.themePremiumBadge}>
-                        <Text style={s.themePremiumText}>PRO</Text>
-                      </View>
-                    )}
-                  </TouchableOpacity>
-                );
-              })}
+            <View style={s.themeSegmented}>
+              <TouchableOpacity
+                style={[s.themeOption, !isDark && s.themeOptionActive]}
+                onPress={() => setTheme('light')}
+                activeOpacity={0.7}
+              >
+                <Ionicons
+                  name="sunny-outline"
+                  size={18}
+                  color={!isDark ? C.primary : C.textMuted}
+                />
+                <Text style={[s.themeOptionText, !isDark && s.themeOptionTextActive]}>
+                  Açık Tema
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[s.themeOption, isDark && s.themeOptionActive]}
+                onPress={() => setTheme('dark')}
+                activeOpacity={0.7}
+              >
+                <Ionicons
+                  name="moon-outline"
+                  size={18}
+                  color={isDark ? C.primary : C.textMuted}
+                />
+                <Text style={[s.themeOptionText, isDark && s.themeOptionTextActive]}>
+                  Koyu Tema
+                </Text>
+              </TouchableOpacity>
             </View>
           </View>
         </View>
@@ -265,7 +381,7 @@ export default function SettingsScreen() {
               </View>
               <Switch
                 value={settings.autoLocation}
-                onValueChange={(v) => updateSetting('autoLocation', v)}
+                onValueChange={handleAutoLocationChange}
                 trackColor={{ false: C.border, true: C.primary }}
                 thumbColor="#fff"
               />
@@ -305,7 +421,7 @@ export default function SettingsScreen() {
                     <TouchableOpacity
                       key={c}
                       style={[s.cityChip, settings.city === c && s.cityChipActive]}
-                      onPress={() => { updateSetting('city', c); setCityInput(c); setEditingCity(false); }}
+                      onPress={() => { setCityInput(c); setEditingCity(false); applyCity(c); }}
                     >
                       <Text style={[s.cityChipText, settings.city === c && s.cityChipTextActive]}>{c}</Text>
                     </TouchableOpacity>
@@ -319,15 +435,63 @@ export default function SettingsScreen() {
         {/* Notifications */}
         <View style={s.section}>
           <Text style={s.sectionTitle}>🔔 Bildirimler</Text>
+          {!notificationPermGranted &&
+            (settings.azanNotification ||
+              settings.fridayReminder ||
+              settings.dailyVerseNotification ||
+              settings.dhikrReminder) && (
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 10,
+                  backgroundColor: C.green50,
+                  borderRadius: 12,
+                  padding: 12,
+                  borderWidth: 1,
+                  borderColor: C.primary,
+                }}
+              >
+                <Ionicons name="notifications-off-outline" size={20} color={C.primary} />
+                <Text style={{ flex: 1, fontSize: 12, color: C.text, lineHeight: 17 }}>
+                  Bildirimlerin zamanında gelmesi için cihaz bildirimi izni gerekiyor.
+                </Text>
+                <TouchableOpacity
+                  onPress={handleGrantNotificationPermission}
+                  style={{
+                    backgroundColor: C.primary,
+                    paddingHorizontal: 12,
+                    paddingVertical: 7,
+                    borderRadius: 8,
+                  }}
+                >
+                  <Text style={{ color: '#fff', fontSize: 12, fontWeight: '700' }}>İzin Ver</Text>
+                </TouchableOpacity>
+              </View>
+            )}
           <View style={s.sectionCard}>
             <View style={s.settingRow}>
               <View style={s.settingInfo}>
                 <Text style={s.settingLabel}>Ezan Bildirimi</Text>
-                <Text style={s.settingSubtitle}>Her namaz vakti bildir</Text>
+                <Text style={s.settingSubtitle}>Her namaz vakti bildir (5 vakit)</Text>
               </View>
               <Switch
                 value={settings.azanNotification}
-                onValueChange={(v) => updateSetting('azanNotification', v)}
+                onValueChange={async (v) => {
+                  if (v) {
+                    const hasPermission = await requestNotificationPermissions();
+                    setNotificationPermGranted(hasPermission);
+                    if (!hasPermission) {
+                      Alert.alert('Bildirim İzni', 'Ezan bildirimleri için bildirim izni gereklidir.');
+                      return;
+                    }
+                    await updateSetting('azanNotification', true);
+                    await scheduleAzanNotifications(false);
+                  } else {
+                    await updateSetting('azanNotification', false);
+                    await cancelAzanNotifications();
+                  }
+                }}
                 trackColor={{ false: C.border, true: C.primary }}
                 thumbColor="#fff"
               />
@@ -336,11 +500,25 @@ export default function SettingsScreen() {
             <View style={s.settingRow}>
               <View style={s.settingInfo}>
                 <Text style={s.settingLabel}>Cuma Hatırlatıcısı</Text>
-                <Text style={s.settingSubtitle}>Cuma günü özel bildirim</Text>
+                <Text style={s.settingSubtitle}>Her Cuma saat 10:30’da hatırlat</Text>
               </View>
               <Switch
                 value={settings.fridayReminder}
-                onValueChange={(v) => updateSetting('fridayReminder', v)}
+                onValueChange={async (v) => {
+                  if (v) {
+                    const hasPermission = await requestNotificationPermissions();
+                    setNotificationPermGranted(hasPermission);
+                    if (!hasPermission) {
+                      Alert.alert('Bildirim İzni', 'Cuma hatırlatıcısı için bildirim izni gereklidir.');
+                      return;
+                    }
+                    await updateSetting('fridayReminder', true);
+                    await scheduleFridayReminder(false);
+                  } else {
+                    await updateSetting('fridayReminder', false);
+                    await cancelFridayReminder();
+                  }
+                }}
                 trackColor={{ false: C.border, true: C.primary }}
                 thumbColor="#fff"
               />
@@ -349,11 +527,25 @@ export default function SettingsScreen() {
             <View style={s.settingRow}>
               <View style={s.settingInfo}>
                 <Text style={s.settingLabel}>Günlük Ayet</Text>
-                <Text style={s.settingSubtitle}>Her gün ayet bildirimi</Text>
+                <Text style={s.settingSubtitle}>Her gün saat 08:30’da ayet bildirimi</Text>
               </View>
               <Switch
                 value={settings.dailyVerseNotification}
-                onValueChange={(v) => updateSetting('dailyVerseNotification', v)}
+                onValueChange={async (v) => {
+                  if (v) {
+                    const hasPermission = await requestNotificationPermissions();
+                    setNotificationPermGranted(hasPermission);
+                    if (!hasPermission) {
+                      Alert.alert('Bildirim İzni', 'Günlük ayet bildirimi için bildirim izni gereklidir.');
+                      return;
+                    }
+                    await updateSetting('dailyVerseNotification', true);
+                    await scheduleDailyVerseNotifications(false);
+                  } else {
+                    await updateSetting('dailyVerseNotification', false);
+                    await cancelDailyVerseNotifications();
+                  }
+                }}
                 trackColor={{ false: C.border, true: C.primary }}
                 thumbColor="#fff"
               />
@@ -369,15 +561,16 @@ export default function SettingsScreen() {
                 onValueChange={async (v) => {
                   if (v) {
                     const hasPermission = await requestNotificationPermissions();
+                    setNotificationPermGranted(hasPermission);
                     if (!hasPermission) {
                       Alert.alert('Bildirim İzni', 'Zikir hatırlatıcıları için bildirim izni gereklidir.');
                       return;
                     }
-                    await scheduleDhikrReminder();
+                    await scheduleDhikrReminder(false);
                   } else {
                     await cancelDhikrReminders();
                   }
-                  updateSetting('dhikrReminder', v);
+                  await updateSetting('dhikrReminder', v);
                 }}
                 trackColor={{ false: C.border, true: C.primary }}
                 thumbColor="#fff"
@@ -433,12 +626,12 @@ export default function SettingsScreen() {
 
         {/* ── Supporter / Remove Ads Section ─────────────────────────────── */}
         {isSupporter ? (
-          /* NurYolu Destekçisi Badge */
+          /* Kalp Kıblesi Destekçisi Badge */
           <View style={[styles.supporterBadge, { backgroundColor: C.card }]}>
             <View style={styles.supporterBadgeGlow} />
             <Text style={styles.supporterFloral}>❁</Text>
             <View style={styles.supporterBadgeContent}>
-              <Text style={styles.supporterBadgeTitle}>NurYolu Destekçisi</Text>
+              <Text style={styles.supporterBadgeTitle}>Kalp Kıblesi Destekçisi</Text>
               <Text style={[styles.supporterBadgeSub, { color: C.textMuted }]}>
                 Cömertliğiniz için teşekkürler — Allah razı olsun 🤲
               </Text>
@@ -481,9 +674,127 @@ export default function SettingsScreen() {
           </TouchableOpacity>
         )}
 
+        {/* Engellenen Kullanıcılar */}
+        {blockedAuthors.length > 0 && (
+          <View style={s.section}>
+            <Text style={s.sectionTitle}>🚫 Engellenen Kullanıcılar</Text>
+            <View style={s.sectionCard}>
+              {blockedAuthors.map((author, idx) => (
+                <React.Fragment key={author.key}>
+                  <View style={s.settingRow}>
+                    <View style={s.settingInfo}>
+                      <Text style={s.settingLabel}>{author.label}</Text>
+                      <Text style={s.settingSubtitle}>Dua duvarı paylaşımları gizli</Text>
+                    </View>
+                    <TouchableOpacity
+                      onPress={() => handleUnblockAuthor(author)}
+                      style={{
+                        paddingHorizontal: 12,
+                        paddingVertical: 6,
+                        borderRadius: 10,
+                        backgroundColor: C.green50,
+                      }}
+                    >
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: C.primary }}>
+                        Engeli Kaldır
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                  {idx < blockedAuthors.length - 1 && <View style={s.divider} />}
+                </React.Fragment>
+              ))}
+            </View>
+          </View>
+        )}
+
+        {/* Hesap ve Veri Yönetimi */}
+        <View style={s.section}>
+          <Text style={s.sectionTitle}>👤 Hesap ve Veriler</Text>
+          <View style={s.sectionCard}>
+            {authUser ? (
+              <>
+                <View style={s.settingRow}>
+                  <View style={s.settingInfo}>
+                    <Text style={s.settingLabel}>Aktif Hesap</Text>
+                    <Text style={s.settingSubtitle}>{authUser.email || 'Kayıtlı kullanıcı'}</Text>
+                  </View>
+                  <Ionicons name="checkmark-circle" size={20} color={C.primary} />
+                </View>
+                <View style={s.divider} />
+                <TouchableOpacity style={s.settingRow} onPress={handleSignOut} activeOpacity={0.7}>
+                  <View style={s.settingInfo}>
+                    <Text style={s.settingLabel}>Çıkış Yap</Text>
+                    <Text style={s.settingSubtitle}>Hesap oturumunu kapat</Text>
+                  </View>
+                  <Ionicons name="log-out-outline" size={20} color={C.textMuted} />
+                </TouchableOpacity>
+                <View style={s.divider} />
+              </>
+            ) : (
+              isSupabaseConfigured && (
+                <>
+                  <TouchableOpacity
+                    style={s.settingRow}
+                    onPress={() => router.push('/(auth)/login')}
+                    activeOpacity={0.7}
+                  >
+                    <View style={s.settingInfo}>
+                      <Text style={s.settingLabel}>Giriş Yap / Hesap Oluştur</Text>
+                      <Text style={s.settingSubtitle}>Dua Kardeşliği hesabını yönet</Text>
+                    </View>
+                    <Ionicons name="chevron-forward" size={18} color={C.textMuted} />
+                  </TouchableOpacity>
+                  <View style={s.divider} />
+                </>
+              )
+            )}
+
+            <TouchableOpacity
+              style={s.settingRow}
+              onPress={handleDeleteAccountOrData}
+              disabled={isDeletingAccount}
+              activeOpacity={0.7}
+            >
+              <View style={s.settingInfo}>
+                <Text style={[s.settingLabel, { color: C.error }]}>
+                  {authUser ? 'Hesabımı Sil' : 'Yerel Verilerimi Sil'}
+                </Text>
+                <Text style={s.settingSubtitle}>
+                  {authUser
+                    ? 'Hesabı ve tüm kayıtlı verileri kalıcı olarak sil'
+                    : 'Cihazdaki profil, zikir, kaza ve ayarları temizle'}
+                </Text>
+              </View>
+              {isDeletingAccount ? (
+                <ActivityIndicator size="small" color={C.error} />
+              ) : (
+                <Ionicons name="trash-outline" size={20} color={C.error} />
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* Yasal & Gizlilik */}
+        <View style={s.section}>
+          <Text style={s.sectionTitle}>📄 Yasal &amp; Gizlilik</Text>
+          <View style={s.sectionCard}>
+            <TouchableOpacity
+              style={s.settingRow}
+              onPress={() => router.push('/privacy-policy')}
+              activeOpacity={0.7}
+            >
+              <View style={s.settingInfo}>
+                <Text style={s.settingLabel}>Gizlilik Politikası</Text>
+                <Text style={s.settingSubtitle}>Türkçe &amp; English · Verilerinizin korunması</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={C.textMuted} />
+            </TouchableOpacity>
+          </View>
+        </View>
+
         {/* App Info */}
         <View style={s.appInfo}>
-          <Text style={s.appInfoTitle}>NurYolu</Text>
+          <Text style={s.appInfoTitle}>Kalp Kıblesi</Text>
           <Text style={s.appInfoVersion}>Versiyon 1.0.0</Text>
           <Text style={s.appInfoQuote}>بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ</Text>
         </View>

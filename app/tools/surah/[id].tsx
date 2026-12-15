@@ -129,7 +129,7 @@ function ShareModal({
 }) {
   const handleShare = async () => {
     if (!verse) return;
-    const msg = `"${verse.turkish}"\n\n${verse.arabic}\n\n📖 ${surahName} Suresi, ${verse.number}. Ayet\n\n#Kuran #İslam #NurYolu`;
+    const msg = `"${verse.turkish}"\n\n${verse.arabic}\n\n📖 ${surahName} Suresi, ${verse.number}. Ayet\n\n#Kuran #İslam #KalpKıblesi`;
     await Share.share({ message: msg }).catch(() => {});
     onClose();
   };
@@ -148,7 +148,7 @@ function ShareModal({
               <Text style={styles.shareCardArabic}>{verse.arabic}</Text>
               <View style={styles.shareCardDivider} />
               <Text style={styles.shareCardTurkish}>{`"${verse.turkish}"`}</Text>
-              <Text style={styles.shareCardBrand}>NurYolu</Text>
+              <Text style={styles.shareCardBrand}>Kalp Kıblesi</Text>
               <TouchableOpacity style={styles.shareCardBtn} onPress={handleShare}>
                 <Ionicons name="share-outline" size={18} color="#fff" />
                 <Text style={styles.shareCardBtnText}>Paylaş</Text>

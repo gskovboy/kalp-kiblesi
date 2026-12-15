@@ -16,6 +16,7 @@ import {
   ScrollView,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { Shadow } from '@/constants/theme';
@@ -31,6 +32,15 @@ import {
   fetchDuaComments,
   createDuaComment,
   DuaComment,
+  BlockedAuthor,
+  REPORT_REASONS,
+  getBlockedAuthors,
+  blockAuthor,
+  isAuthorBlocked,
+  getHiddenPostIds,
+  hidePostId,
+  getHiddenCommentIds,
+  reportDuaContent,
 } from '@/lib/duaFeed';
 import { incrementAminTotal } from '@/lib/spiritualStats';
 
@@ -48,11 +58,13 @@ function DuaPostCard({
   post,
   onAmin,
   onComment,
+  onMore,
   C,
 }: {
   post: DuaPost;
   onAmin: (id: string) => void;
   onComment: (post: DuaPost) => void;
+  onMore: (post: DuaPost) => void;
   C: ReturnType<typeof useTheme>['C'];
 }) {
   const initials = post.is_anonymous ? '🤲' : post.author_name.slice(0, 2).toUpperCase();
@@ -75,6 +87,14 @@ function DuaPostCard({
             <Text style={[styles.categoryBadgeText, { color: category.color }]}>{category.label}</Text>
           </View>
         )}
+        <TouchableOpacity
+          style={styles.moreBtn}
+          onPress={() => onMore(post)}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          accessibilityLabel="Şikâyet ve engelleme seçenekleri"
+        >
+          <Ionicons name="ellipsis-horizontal" size={18} color={C.textMuted} />
+        </TouchableOpacity>
       </View>
       <Text style={[styles.postContent, { color: C.text }]}>{post.content}</Text>
       <View style={[styles.postActions, { borderTopColor: C.divider }]}>
@@ -95,11 +115,19 @@ function CommentModal({
   post,
   visible,
   onClose,
+  blockedAuthors,
+  hiddenCommentIds,
+  onBlockAuthor,
+  onHideComment,
   C,
 }: {
   post: DuaPost | null;
   visible: boolean;
   onClose: () => void;
+  blockedAuthors: BlockedAuthor[];
+  hiddenCommentIds: string[];
+  onBlockAuthor: (authorName: string) => Promise<void>;
+  onHideComment: (commentId: string) => void;
   C: ReturnType<typeof useTheme>['C'];
 }) {
   const insets = useSafeAreaInsets();
@@ -108,9 +136,12 @@ function CommentModal({
   const [authorName, setAuthorName] = useState('');
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [reportingComment, setReportingComment] = useState<DuaComment | null>(null);
+  const [reportReason, setReportReason] = useState<string>(REPORT_REASONS[0]);
 
   useEffect(() => {
     if (post && visible) {
+      setReportingComment(null);
       setLoading(true);
       fetchDuaComments(post.id)
         .then(setComments)
@@ -118,6 +149,56 @@ function CommentModal({
         .finally(() => setLoading(false));
     }
   }, [post, visible]);
+
+  const visibleComments = comments.filter(
+    (c) => !hiddenCommentIds.includes(c.id) && !isAuthorBlocked(c.author_name, blockedAuthors)
+  );
+
+  const handleCommentMore = (comment: DuaComment) => {
+    Alert.alert(
+      'Yorum Seçenekleri',
+      `${comment.author_name} kullanıcısının yorumu için işlem seçin:`,
+      [
+        {
+          text: 'Yorumu Şikâyet Et',
+          onPress: () => {
+            setReportReason(REPORT_REASONS[0]);
+            setReportingComment(comment);
+          },
+        },
+        {
+          text: 'Kullanıcıyı Engelle',
+          style: 'destructive',
+          onPress: () => {
+            Alert.alert(
+              'Kullanıcıyı Engelle',
+              `${comment.author_name} engellensin mi? Paylaşımları ve yorumları artık görünmeyecek.`,
+              [
+                { text: 'Vazgeç', style: 'cancel' },
+                {
+                  text: 'Engelle',
+                  style: 'destructive',
+                  onPress: () => onBlockAuthor(comment.author_name),
+                },
+              ]
+            );
+          },
+        },
+        { text: 'İptal', style: 'cancel' },
+      ]
+    );
+  };
+
+  const handleSubmitCommentReport = async () => {
+    if (!reportingComment) return;
+    await reportDuaContent({
+      commentId: reportingComment.id,
+      reason: reportReason,
+    });
+    onHideComment(reportingComment.id);
+    setReportingComment(null);
+    Alert.alert('Teşekkürler', 'Şikâyetiniz alındı ve yorum gizlendi.');
+  };
 
   const handleSubmit = async () => {
     if (!post || !newComment.trim() || !authorName.trim()) {
@@ -155,11 +236,48 @@ function CommentModal({
               <Text style={[styles.modalPostText, { color: C.text }]} numberOfLines={3}>{post.content}</Text>
             </View>
           )}
+          {reportingComment && (
+            <View style={[styles.inlineReportBox, { backgroundColor: C.card, borderColor: C.border }]}>
+              <Text style={[styles.inlineReportTitle, { color: C.text }]}>
+                Yorumu Şikâyet Et ({reportingComment.author_name})
+              </Text>
+              <View style={styles.reasonWrap}>
+                {REPORT_REASONS.map((reason) => {
+                  const active = reportReason === reason;
+                  return (
+                    <TouchableOpacity
+                      key={reason}
+                      style={[
+                        styles.reasonChip,
+                        { borderColor: active ? C.primary : C.border, backgroundColor: active ? C.green50 : C.background },
+                      ]}
+                      onPress={() => setReportReason(reason)}
+                    >
+                      <Text style={[styles.reasonChipText, { color: active ? C.primary : C.text }]}>
+                        {reason}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+              <View style={styles.inlineReportActions}>
+                <TouchableOpacity onPress={() => setReportingComment(null)} style={styles.inlineCancelBtn}>
+                  <Text style={{ color: C.textMuted, fontWeight: '600', fontSize: 13 }}>Vazgeç</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={handleSubmitCommentReport}
+                  style={[styles.inlineSubmitBtn, { backgroundColor: C.error }]}
+                >
+                  <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>Şikâyet Et</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
           {loading ? (
             <ActivityIndicator color={C.primary} style={{ marginTop: 20 }} />
           ) : (
             <FlatList
-              data={comments}
+              data={visibleComments}
               keyExtractor={(c) => c.id}
               contentContainerStyle={{ padding: 16, gap: 12 }}
               ListEmptyComponent={
@@ -173,7 +291,15 @@ function CommentModal({
                     <Text style={[styles.commentAvatarText, { color: C.primary }]}>{item.author_name.slice(0, 2).toUpperCase()}</Text>
                   </View>
                   <View style={[styles.commentBubble, { backgroundColor: C.card, borderColor: C.border }]}>
-                    <Text style={[styles.commentAuthor, { color: C.text }]}>{item.author_name}</Text>
+                    <View style={styles.commentBubbleHeader}>
+                      <Text style={[styles.commentAuthor, { color: C.text }]}>{item.author_name}</Text>
+                      <TouchableOpacity
+                        onPress={() => handleCommentMore(item)}
+                        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                      >
+                        <Ionicons name="flag-outline" size={14} color={C.textMuted} />
+                      </TouchableOpacity>
+                    </View>
                     <Text style={[styles.commentContent, { color: C.text }]}>{item.content}</Text>
                   </View>
                 </View>
@@ -342,7 +468,7 @@ function CreateDuaModal({
               <View style={[styles.infoNote, { backgroundColor: C.primaryBg, borderColor: C.primary + '30' }]}>
                 <Ionicons name="information-circle-outline" size={16} color={C.primary} />
                 <Text style={[styles.infoNoteText, { color: C.primary }]}>
-                  Paylaştığınız dua tüm kardeşlerinizle paylaşılır. Herkes sizin için amin diyebilir.
+                  Paylaştığınız dua toplulukla paylaşılır. Saygı kurallarına aykırı, hakaret veya reklam içeren paylaşımlar şikâyet üzerine kaldırılır.
                 </Text>
               </View>
             </View>
@@ -362,6 +488,25 @@ export default function DuaScreen() {
   const [showCreate, setShowCreate] = useState(false);
   const [selectedPost, setSelectedPost] = useState<DuaPost | null>(null);
   const [showComments, setShowComments] = useState(false);
+  const [blockedAuthors, setBlockedAuthors] = useState<BlockedAuthor[]>([]);
+  const [hiddenPostIds, setHiddenPostIds] = useState<string[]>([]);
+  const [hiddenCommentIds, setHiddenCommentIds] = useState<string[]>([]);
+  const [menuPost, setMenuPost] = useState<DuaPost | null>(null);
+  const [reportPost, setReportPost] = useState<DuaPost | null>(null);
+  const [reportReason, setReportReason] = useState<string>(REPORT_REASONS[0]);
+  const [reportDetails, setReportDetails] = useState('');
+  const [submittingReport, setSubmittingReport] = useState(false);
+
+  const loadModerationState = useCallback(async () => {
+    const [blocked, hiddenPosts, hiddenComments] = await Promise.all([
+      getBlockedAuthors(),
+      getHiddenPostIds(),
+      getHiddenCommentIds(),
+    ]);
+    setBlockedAuthors(blocked);
+    setHiddenPostIds(hiddenPosts);
+    setHiddenCommentIds(hiddenComments);
+  }, []);
 
   const loadPosts = useCallback(async () => {
     try {
@@ -374,7 +519,14 @@ export default function DuaScreen() {
     }
   }, []);
 
+  useFocusEffect(
+    useCallback(() => {
+      loadModerationState();
+    }, [loadModerationState])
+  );
+
   useEffect(() => {
+    loadModerationState();
     loadPosts();
     const unsub = subscribeToDuaPosts((post) => {
       setPosts((prev) => {
@@ -388,11 +540,11 @@ export default function DuaScreen() {
       });
     });
     return unsub;
-  }, [loadPosts]);
+  }, [loadPosts, loadModerationState]);
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await loadPosts();
+    await Promise.all([loadPosts(), loadModerationState()]);
     setRefreshing(false);
   };
 
@@ -412,9 +564,54 @@ export default function DuaScreen() {
       content: data.content,
       author_name: data.author_name,
       is_anonymous: data.is_anonymous,
+      category: data.category,
     });
     setPosts((prev) => [post, ...prev]);
   };
+
+  const handleBlockAuthor = async (authorName: string) => {
+    const next = await blockAuthor(authorName);
+    setBlockedAuthors(next);
+    Alert.alert(
+      'Kullanıcı Engellendi',
+      `${authorName} engellendi. Bu kullanıcının paylaşımları ve yorumları artık gösterilmeyecek.`
+    );
+  };
+
+  const handleHideAnonymousPost = async (post: DuaPost) => {
+    const next = await hidePostId(post.id);
+    setHiddenPostIds(next);
+    setMenuPost(null);
+    Alert.alert('Paylaşım Gizlendi', 'Bu anonim paylaşım akışınızdan gizlendi.');
+  };
+
+  const handleOpenReport = (post: DuaPost) => {
+    setMenuPost(null);
+    setReportReason(REPORT_REASONS[0]);
+    setReportDetails('');
+    setReportPost(post);
+  };
+
+  const handleSubmitReport = async () => {
+    if (!reportPost) return;
+    try {
+      setSubmittingReport(true);
+      await reportDuaContent({
+        postId: reportPost.id,
+        reason: reportReason,
+        details: reportDetails,
+      });
+      setHiddenPostIds((prev) => (prev.includes(reportPost.id) ? prev : [...prev, reportPost.id]));
+      setReportPost(null);
+      Alert.alert('Teşekkürler', 'Şikâyetiniz alındı ve paylaşım akışınızdan gizlendi.');
+    } finally {
+      setSubmittingReport(false);
+    }
+  };
+
+  const visiblePosts = posts.filter(
+    (p) => !hiddenPostIds.includes(p.id) && (p.is_anonymous || !isAuthorBlocked(p.author_name, blockedAuthors))
+  );
 
   return (
     <View style={[styles.container, { backgroundColor: C.background, paddingTop: insets.top }]}>
@@ -442,7 +639,7 @@ export default function DuaScreen() {
         </View>
       ) : (
         <FlatList
-          data={posts}
+          data={visiblePosts}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.listContent}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.primary} />}
@@ -461,6 +658,7 @@ export default function DuaScreen() {
               post={item}
               onAmin={handleAmin}
               onComment={(post) => { setSelectedPost(post); setShowComments(true); }}
+              onMore={(post) => setMenuPost(post)}
               C={C}
             />
           )}
@@ -487,8 +685,144 @@ export default function DuaScreen() {
         post={selectedPost}
         visible={showComments}
         onClose={() => { setShowComments(false); setSelectedPost(null); }}
+        blockedAuthors={blockedAuthors}
+        hiddenCommentIds={hiddenCommentIds}
+        onBlockAuthor={handleBlockAuthor}
+        onHideComment={(commentId) => setHiddenCommentIds((prev) => [...prev, commentId])}
         C={C}
       />
+
+      {/* Post Action Sheet Modal */}
+      <Modal
+        visible={!!menuPost}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setMenuPost(null)}
+      >
+        <TouchableOpacity
+          style={styles.sheetOverlay}
+          activeOpacity={1}
+          onPress={() => setMenuPost(null)}
+        >
+          <View style={[styles.sheetCard, { backgroundColor: C.card, paddingBottom: insets.bottom + 16 }]}>
+            <Text style={[styles.sheetTitle, { color: C.text }]}>Paylaşım Seçenekleri</Text>
+            <TouchableOpacity
+              style={[styles.sheetAction, { borderColor: C.border }]}
+              onPress={() => menuPost && handleOpenReport(menuPost)}
+            >
+              <Ionicons name="flag-outline" size={20} color={C.warning} />
+              <Text style={[styles.sheetActionText, { color: C.text }]}>Paylaşımı Şikâyet Et</Text>
+            </TouchableOpacity>
+            {menuPost && !menuPost.is_anonymous ? (
+              <TouchableOpacity
+                style={[styles.sheetAction, { borderColor: C.border }]}
+                onPress={() => {
+                  const target = menuPost;
+                  setMenuPost(null);
+                  Alert.alert(
+                    'Kullanıcıyı Engelle',
+                    `${target.author_name} engellensin mi? Paylaşımları ve yorumları artık görünmeyecek.`,
+                    [
+                      { text: 'Vazgeç', style: 'cancel' },
+                      {
+                        text: 'Engelle',
+                        style: 'destructive',
+                        onPress: () => handleBlockAuthor(target.author_name),
+                      },
+                    ]
+                  );
+                }}
+              >
+                <Ionicons name="ban-outline" size={20} color={C.error} />
+                <Text style={[styles.sheetActionText, { color: C.error }]}>
+                  {menuPost.author_name} Kullanıcısını Engelle
+                </Text>
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity
+                style={[styles.sheetAction, { borderColor: C.border }]}
+                onPress={() => menuPost && handleHideAnonymousPost(menuPost)}
+              >
+                <Ionicons name="eye-off-outline" size={20} color={C.error} />
+                <Text style={[styles.sheetActionText, { color: C.error }]}>Bu Paylaşımı Gizle</Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity
+              style={[styles.sheetCancelBtn, { backgroundColor: C.background }]}
+              onPress={() => setMenuPost(null)}
+            >
+              <Text style={[styles.sheetCancelText, { color: C.textMuted }]}>Vazgeç</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
+
+      {/* Report Reason Modal */}
+      <Modal
+        visible={!!reportPost}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setReportPost(null)}
+      >
+        <KeyboardAvoidingView
+          style={styles.sheetOverlay}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
+          <View style={[styles.reportCard, { backgroundColor: C.card, paddingBottom: insets.bottom + 20 }]}>
+            <View style={styles.reportHeader}>
+              <Text style={[styles.reportTitle, { color: C.text }]}>Paylaşımı Şikâyet Et</Text>
+              <TouchableOpacity onPress={() => setReportPost(null)}>
+                <Ionicons name="close" size={22} color={C.textMuted} />
+              </TouchableOpacity>
+            </View>
+            <Text style={[styles.reportSub, { color: C.textMuted }]}>
+              Lütfen şikâyet nedenini seçin. Şikâyet edilen paylaşım akışınızdan gizlenir.
+            </Text>
+            <View style={styles.reasonList}>
+              {REPORT_REASONS.map((reason) => {
+                const active = reportReason === reason;
+                return (
+                  <TouchableOpacity
+                    key={reason}
+                    style={[
+                      styles.reasonRow,
+                      { borderColor: active ? C.primary : C.border, backgroundColor: active ? C.green50 : C.background },
+                    ]}
+                    onPress={() => setReportReason(reason)}
+                  >
+                    <Ionicons
+                      name={active ? 'radio-button-on' : 'radio-button-off'}
+                      size={18}
+                      color={active ? C.primary : C.textMuted}
+                    />
+                    <Text style={[styles.reasonRowText, { color: C.text }]}>{reason}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            <TextInput
+              style={[styles.reportDetailsInput, { backgroundColor: C.background, color: C.text, borderColor: C.border }]}
+              placeholder="Ek açıklama (isteğe bağlı)"
+              placeholderTextColor={C.textMuted}
+              value={reportDetails}
+              onChangeText={setReportDetails}
+              multiline
+              maxLength={300}
+            />
+            <TouchableOpacity
+              style={[styles.reportSubmitBtn, { backgroundColor: C.error }, submittingReport && { opacity: 0.6 }]}
+              onPress={handleSubmitReport}
+              disabled={submittingReport}
+            >
+              {submittingReport ? (
+                <ActivityIndicator size="small" color="#fff" />
+              ) : (
+                <Text style={styles.reportSubmitText}>Şikâyeti Gönder</Text>
+              )}
+            </TouchableOpacity>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
     </View>
   );
 }
@@ -603,7 +937,8 @@ const styles = StyleSheet.create({
   commentAvatar: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   commentAvatarText: { fontSize: 12, fontWeight: '700' },
   commentBubble: { flex: 1, borderRadius: 12, padding: 10, borderWidth: 1 },
-  commentAuthor: { fontSize: 12, fontWeight: '700', marginBottom: 3 },
+  commentBubbleHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 3 },
+  commentAuthor: { fontSize: 12, fontWeight: '700' },
   commentContent: { fontSize: 13, lineHeight: 18 },
   commentInputArea: { padding: 16, borderTopWidth: 1, gap: 8 },
   commentNameInput: { borderRadius: 10, paddingHorizontal: 14, paddingVertical: 10, fontSize: 14, borderWidth: 1 },
@@ -612,4 +947,30 @@ const styles = StyleSheet.create({
   sendBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   emptyComments: { alignItems: 'center', padding: 30 },
   emptyCommentsText: { fontSize: 13, textAlign: 'center' },
+  moreBtn: { padding: 4, marginLeft: 2 },
+  inlineReportBox: { marginHorizontal: 16, marginTop: 10, borderRadius: 14, padding: 14, borderWidth: 1, gap: 10 },
+  inlineReportTitle: { fontSize: 14, fontWeight: '700' },
+  reasonWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  reasonChip: { borderRadius: 16, paddingHorizontal: 10, paddingVertical: 6, borderWidth: 1 },
+  reasonChipText: { fontSize: 12, fontWeight: '600' },
+  inlineReportActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, alignItems: 'center' },
+  inlineCancelBtn: { paddingHorizontal: 10, paddingVertical: 6 },
+  inlineSubmitBtn: { borderRadius: 10, paddingHorizontal: 14, paddingVertical: 7 },
+  sheetOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
+  sheetCard: { borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 20, gap: 10 },
+  sheetTitle: { fontSize: 16, fontWeight: '800', marginBottom: 4, textAlign: 'center' },
+  sheetAction: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 14, borderWidth: 1 },
+  sheetActionText: { fontSize: 15, fontWeight: '600' },
+  sheetCancelBtn: { borderRadius: 14, paddingVertical: 14, alignItems: 'center', marginTop: 4 },
+  sheetCancelText: { fontSize: 15, fontWeight: '700' },
+  reportCard: { borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 20, gap: 12 },
+  reportHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  reportTitle: { fontSize: 18, fontWeight: '800' },
+  reportSub: { fontSize: 13, lineHeight: 19 },
+  reasonList: { gap: 8 },
+  reasonRow: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 12, borderWidth: 1 },
+  reasonRowText: { fontSize: 14, fontWeight: '500', flex: 1 },
+  reportDetailsInput: { borderRadius: 12, padding: 12, borderWidth: 1, fontSize: 14, minHeight: 72, textAlignVertical: 'top' },
+  reportSubmitBtn: { borderRadius: 14, paddingVertical: 14, alignItems: 'center', marginTop: 4 },
+  reportSubmitText: { color: '#fff', fontSize: 15, fontWeight: '700' },
 });

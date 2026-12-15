@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-export type ThemeName = 'zumrut' | 'kabe' | 'medine';
+export type ThemeName = 'light' | 'dark';
 
 export interface ThemeColors {
   primary: string;
@@ -37,10 +37,6 @@ export interface ThemeColors {
 export interface AppTheme {
   name: ThemeName;
   label: string;
-  description: string;
-  emoji: string;
-  isPremium: boolean;
-  preview: string[];
   colors: ThemeColors;
 }
 
@@ -48,13 +44,9 @@ const THEME_KEY = '@nuryolu_theme';
 const THEME_KEY_OLD = '@islamimate_theme';
 
 export const THEMES: Record<ThemeName, AppTheme> = {
-  zumrut: {
-    name: 'zumrut',
-    label: 'Zümrüt',
-    description: 'Klasik zümrüt yeşil ve altın',
-    emoji: '💚',
-    isPremium: false,
-    preview: ['#1B6B4A', '#C9A84C', '#F8F5ED'],
+  light: {
+    name: 'light',
+    label: 'Açık Tema',
     colors: {
       primary: '#1B6B4A',
       primaryLight: '#2D9B6A',
@@ -86,13 +78,9 @@ export const THEMES: Record<ThemeName, AppTheme> = {
       amber100: '#F3E2C0',
     },
   },
-  kabe: {
-    name: 'kabe',
-    label: 'Kabe',
-    description: 'Premium koyu tema, altın vurgular',
-    emoji: '🕋',
-    isPremium: true,
-    preview: ['#0D1117', '#C9A84C', '#1A1F2E'],
+  dark: {
+    name: 'dark',
+    label: 'Koyu Tema',
     colors: {
       primary: '#C9A84C',
       primaryLight: '#E8C97B',
@@ -124,71 +112,42 @@ export const THEMES: Record<ThemeName, AppTheme> = {
       amber100: '#252010',
     },
   },
-  medine: {
-    name: 'medine',
-    label: 'Medine',
-    description: 'Huzur dolu açık mavi ve krem',
-    emoji: '🕌',
-    isPremium: true,
-    preview: ['#2176AE', '#B8860B', '#EEF4FB'],
-    colors: {
-      primary: '#2176AE',
-      primaryLight: '#3A96D4',
-      primaryDark: '#14567E',
-      primaryBg: '#E0EEF8',
-      gold: '#B8860B',
-      goldLight: '#D4A832',
-      goldDark: '#8B6408',
-      goldBg: '#FFF8E7',
-      background: '#EEF4FB',
-      cream: '#F7FBFF',
-      card: '#FFFFFF',
-      text: '#1A2744',
-      textLight: '#2C4070',
-      textMuted: '#6B80A8',
-      textInverse: '#FFFFFF',
-      border: '#C8D8F0',
-      divider: '#D8E8F8',
-      shadow: 'rgba(33,118,174,0.10)',
-      overlay: 'rgba(0,0,0,0.5)',
-      success: '#2D9B6A',
-      error: '#D94F4F',
-      warning: '#E89B2D',
-      info: '#2176AE',
-      green50: '#E0EEF8',
-      green100: '#C0DDF0',
-      green200: '#90C0E0',
-      amber50: '#FFF8E7',
-      amber100: '#FFF0C8',
-    },
-  },
 };
 
 interface ThemeContextValue {
   theme: AppTheme;
   themeName: ThemeName;
   setTheme: (name: ThemeName) => Promise<void>;
+  toggleTheme: () => Promise<void>;
+  resetTheme: () => Promise<void>;
   C: ThemeColors;
   isDark: boolean;
 }
 
 const ThemeContext = createContext<ThemeContextValue>({
-  theme: THEMES.zumrut,
-  themeName: 'zumrut',
+  theme: THEMES.light,
+  themeName: 'light',
   setTheme: async () => {},
-  C: THEMES.zumrut.colors,
+  toggleTheme: async () => {},
+  resetTheme: async () => {},
+  C: THEMES.light.colors,
   isDark: false,
 });
 
+function normalizeSavedTheme(saved: string | null): ThemeName {
+  if (saved === 'dark' || saved === 'kabe') return 'dark';
+  return 'light';
+}
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [themeName, setThemeName] = useState<ThemeName>('zumrut');
+  const [themeName, setThemeName] = useState<ThemeName>('light');
 
   useEffect(() => {
     (async () => {
       let saved = await AsyncStorage.getItem(THEME_KEY);
       if (!saved) saved = await AsyncStorage.getItem(THEME_KEY_OLD);
-      if (saved === 'zumrut' || saved === 'kabe' || saved === 'medine') {
-        setThemeName(saved);
+      if (saved) {
+        setThemeName(normalizeSavedTheme(saved));
       }
     })();
   }, []);
@@ -198,11 +157,22 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     await AsyncStorage.setItem(THEME_KEY, name);
   };
 
+  const toggleTheme = async () => {
+    await setTheme(themeName === 'dark' ? 'light' : 'dark');
+  };
+
+  const resetTheme = async () => {
+    setThemeName('light');
+    await AsyncStorage.multiRemove([THEME_KEY, THEME_KEY_OLD]).catch(() => {});
+  };
+
   const theme = THEMES[themeName];
-  const isDark = themeName === 'kabe';
+  const isDark = themeName === 'dark';
 
   return (
-    <ThemeContext.Provider value={{ theme, themeName, setTheme, C: theme.colors, isDark }}>
+    <ThemeContext.Provider
+      value={{ theme, themeName, setTheme, toggleTheme, resetTheme, C: theme.colors, isDark }}
+    >
       {children}
     </ThemeContext.Provider>
   );

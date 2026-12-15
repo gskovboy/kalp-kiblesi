@@ -12,16 +12,19 @@ import {
   KeyboardAvoidingView,
   Platform,
   Dimensions,
+  Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
+import * as Location from 'expo-location';
 import { Shadow } from '@/constants/theme';
-import { useTheme, ThemeName } from '@/contexts/ThemeContext';
+import { useTheme } from '@/contexts/ThemeContext';
 import { useSupporter } from '@/contexts/SupporterContext';
 import { getZikirTotal, getAminTotal } from '@/lib/spiritualStats';
+import { syncNotificationsWithSavedSettings } from '@/lib/notifications';
 
 const PROFILE_KEY = '@nuryolu_profile';
 const PROFILE_KEY_OLD = '@islamimate_profile';
@@ -49,8 +52,7 @@ const CITIES = [
 const COMPARISON_FEATURES = [
   { label: 'Temel Araçlar', free: true, premium: true },
   { label: 'Reklamsız Deneyim', free: false, premium: true },
-  { label: 'Tüm Temalar', free: false, premium: true },
-  { label: 'Sınırsız Hacı AI', free: false, premium: true },
+  { label: 'Sınırsız Kalp Kıblesi AI', free: false, premium: true },
   { label: 'Cuma Mesajları', free: true, premium: true },
   { label: 'Tek Seferlik Ödeme', free: false, premium: true },
 ];
@@ -293,7 +295,7 @@ function MembershipCard({
         <View style={[styles.premiumActiveBar, { backgroundColor: C.gold + '15' }]}>
           <Ionicons name="shield-checkmark" size={16} color={C.gold} />
           <Text style={[styles.premiumActiveText, { color: C.goldDark }]}>
-            NurYolu Destekçisi · Teşekkürler 🤲
+            Kalp Kıblesi Destekçisi · Teşekkürler 🤲
           </Text>
         </View>
       )}
@@ -537,7 +539,7 @@ function EditProfileModal({
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { C, themeName, isDark } = useTheme();
+  const { C, isDark, toggleTheme } = useTheme();
 
   const { isSupporter: isPremium } = useSupporter();
   const [profile, setProfile] = useState<UserProfile>(DEFAULT_PROFILE);
@@ -557,9 +559,11 @@ export default function ProfileScreen() {
     loadSettings();
   }, []);
 
-  // Refresh stats when screen comes into focus
+  // Refresh profile, settings & stats when screen comes into focus
   useFocusEffect(
     useCallback(() => {
+      loadProfile();
+      loadSettings();
       loadStats();
     }, [])
   );
@@ -571,9 +575,11 @@ export default function ProfileScreen() {
       if (val) {
         const saved = JSON.parse(val);
         setProfile({ ...DEFAULT_PROFILE, ...saved });
+      } else {
+        setProfile(DEFAULT_PROFILE);
       }
     } catch {
-      // Use defaults
+      setProfile(DEFAULT_PROFILE);
     }
   };
 
@@ -585,9 +591,13 @@ export default function ProfileScreen() {
         const saved = JSON.parse(val);
         setLocationMode(saved.autoLocation ? 'automatic' : 'manual');
         setCity(saved.city || 'İstanbul');
+      } else {
+        setLocationMode('manual');
+        setCity('İstanbul');
       }
     } catch {
-      // Use defaults
+      setLocationMode('manual');
+      setCity('İstanbul');
     }
   };
 
@@ -611,6 +621,13 @@ export default function ProfileScreen() {
   };
 
   const handleLocationModeChange = async (mode: 'manual' | 'automatic') => {
+    if (mode === 'automatic') {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('Konum İzni', 'Otomatik konum için konum izni gereklidir.');
+        return;
+      }
+    }
     setLocationMode(mode);
     try {
       let val = await AsyncStorage.getItem(SETTINGS_KEY);
@@ -620,6 +637,7 @@ export default function ProfileScreen() {
         SETTINGS_KEY,
         JSON.stringify({ ...current, autoLocation: mode === 'automatic' })
       );
+      await syncNotificationsWithSavedSettings({ requestPermission: false });
     } catch {
       // Handle silently
     }
@@ -635,6 +653,7 @@ export default function ProfileScreen() {
         SETTINGS_KEY,
         JSON.stringify({ ...current, city: newCity })
       );
+      await syncNotificationsWithSavedSettings({ requestPermission: false });
     } catch {
       // Handle silently
     }
@@ -672,19 +691,24 @@ export default function ProfileScreen() {
     ? `${profile.firstName}${profile.lastName ? ' ' + profile.lastName : ''}`
     : 'Kullanıcı';
   const avatarLetter = profile.firstName ? profile.firstName[0].toUpperCase() : '☪';
-  const membershipLabel = isPremium ? 'NurYolu Destekçisi' : 'NurYolu Üyesi';
+  const membershipLabel = isPremium ? 'Kalp Kıblesi Destekçisi' : 'Kalp Kıblesi Üyesi';
   const membershipIcon = isPremium ? 'heart' : 'leaf';
   const membershipColor = isPremium ? C.gold : C.primary;
 
-  // Theme-specific frame accent
-  const frameAccent = getFrameAccent(themeName);
-
   const quickLinks = [
+    {
+      id: 'theme',
+      icon: (isDark ? 'sunny-outline' : 'moon-outline') as keyof typeof Ionicons.glyphMap,
+      label: isDark ? 'Açık Temaya Geç' : 'Koyu Temaya Geç',
+      onPress: toggleTheme,
+      bg: C.card,
+      color: C.gold,
+    },
     {
       id: 'settings',
       icon: 'settings-outline' as keyof typeof Ionicons.glyphMap,
       label: 'Ayarlar',
-      route: '/settings',
+      onPress: () => router.push('/settings'),
       bg: C.card,
       color: C.textLight,
     },
@@ -692,15 +716,15 @@ export default function ProfileScreen() {
       id: 'zikirmatik',
       icon: 'radio-button-on' as keyof typeof Ionicons.glyphMap,
       label: 'Zikirmatik',
-      route: '/tools/zikirmatik',
+      onPress: () => router.push('/tools/zikirmatik'),
       bg: C.green50,
       color: C.primary,
     },
     {
       id: 'premium',
       icon: 'heart' as keyof typeof Ionicons.glyphMap,
-      label: isPremium ? 'NurYolu Destekçisi' : 'Destekçi Ol',
-      route: '/premium',
+      label: isPremium ? 'Kalp Kıblesi Destekçisi' : 'Destekçi Ol',
+      onPress: () => router.push('/premium'),
       bg: C.goldBg,
       color: C.gold,
     },
@@ -787,7 +811,7 @@ export default function ProfileScreen() {
               <React.Fragment key={link.id}>
                 <TouchableOpacity
                   style={styles.quickLinkItem}
-                  onPress={() => router.push(link.route as never)}
+                  onPress={link.onPress}
                   activeOpacity={0.7}
                 >
                   <View style={[styles.quickLinkIcon, { backgroundColor: link.bg }]}>
@@ -806,8 +830,8 @@ export default function ProfileScreen() {
 
         {/* ── App Info Footer ── */}
         <View style={styles.appInfoFooter}>
-          <Text style={[styles.appInfoTitle, { color: C.primary }]}>NurYolu</Text>
-          <Text style={[styles.appInfoVersion, { color: C.textMuted }]}>v1.0 • {frameAccent.themeLabel} Tema</Text>
+          <Text style={[styles.appInfoTitle, { color: C.primary }]}>Kalp Kıblesi</Text>
+          <Text style={[styles.appInfoVersion, { color: C.textMuted }]}>v1.0 • {isDark ? 'Koyu Tema' : 'Açık Tema'}</Text>
           <Text style={[styles.appInfoArabic, { color: C.gold }]}>بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ</Text>
         </View>
       </ScrollView>
@@ -826,20 +850,6 @@ export default function ProfileScreen() {
       />
     </View>
   );
-}
-
-// ───────────────────────────────────────────────────────
-// Theme-specific helpers
-// ───────────────────────────────────────────────────────
-function getFrameAccent(themeName: ThemeName): { themeLabel: string } {
-  switch (themeName) {
-    case 'kabe':
-      return { themeLabel: 'Kabe' };
-    case 'medine':
-      return { themeLabel: 'Medine' };
-    default:
-      return { themeLabel: 'Zümrüt' };
-  }
 }
 
 // ───────────────────────────────────────────────────────

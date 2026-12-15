@@ -19,7 +19,7 @@ import { Shadow } from '@/constants/theme';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useSupporter } from '@/contexts/SupporterContext';
 import { ESMAUL_HUSNA, DAILY_DUAS, ISLAMIC_FACTS } from '@/constants/islamicData';
-import { fetchPrayerTimes, getPrayerList, DailyPrayerTimes } from '@/lib/prayerTimes';
+import { fetchPrayerTimesForUserSettings, getPrayerList, DailyPrayerTimes } from '@/lib/prayerTimes';
 import {
   getTodayPrayers,
   togglePrayer,
@@ -129,7 +129,7 @@ const QUICK_TOOLS = [
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { C } = useTheme();
+  const { C, isDark, toggleTheme } = useTheme();
   const { isSupporter } = useSupporter();
   const { showAd, closeAd } = useInterstitialAd();
   const [prayerTimes, setPrayerTimes] = useState<DailyPrayerTimes | null>(null);
@@ -137,6 +137,11 @@ export default function HomeScreen() {
   const [dailyRecord, setDailyRecord] = useState<DailyPrayerRecord | null>(null);
   const [showCelebration, setShowCelebration] = useState(false);
   const [userName, setUserName] = useState<string>('');
+  const [widgetSettings, setWidgetSettings] = useState({
+    showPrayerWidget: true,
+    showNameWidget: true,
+    showDuaWidget: true,
+  });
 
   const greeting = getGreeting();
   const dayIndex = getDailyIndex();
@@ -146,7 +151,7 @@ export default function HomeScreen() {
 
   const loadPrayerTimes = useCallback(async () => {
     try {
-      const times = await fetchPrayerTimes();
+      const times = await fetchPrayerTimesForUserSettings();
       setPrayerTimes(times);
     } catch {
       // silently fail
@@ -165,12 +170,11 @@ export default function HomeScreen() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Reload user name each time home tab is focused (updates if name changed in profile)
+  // Reload user name, widget preferences & prayer times each time home tab is focused
   useFocusEffect(
     useCallback(() => {
       AsyncStorage.getItem('@nuryolu_profile').then(async (val) => {
         if (!val) {
-          // Migrate from old key
           val = await AsyncStorage.getItem('@islamimate_profile');
         }
         if (val) {
@@ -180,11 +184,36 @@ export default function HomeScreen() {
           } catch {
             setUserName('');
           }
+        } else {
+          setUserName('');
         }
       });
+
+      AsyncStorage.getItem('@nuryolu_settings').then(async (val) => {
+        if (!val) {
+          val = await AsyncStorage.getItem('@islamimate_settings');
+        }
+        if (val) {
+          try {
+            const saved = JSON.parse(val);
+            setWidgetSettings({
+              showPrayerWidget: typeof saved.showPrayerWidget === 'boolean' ? saved.showPrayerWidget : true,
+              showNameWidget: typeof saved.showNameWidget === 'boolean' ? saved.showNameWidget : true,
+              showDuaWidget: typeof saved.showDuaWidget === 'boolean' ? saved.showDuaWidget : true,
+            });
+          } catch {
+            setWidgetSettings({ showPrayerWidget: true, showNameWidget: true, showDuaWidget: true });
+          }
+        } else {
+          setWidgetSettings({ showPrayerWidget: true, showNameWidget: true, showDuaWidget: true });
+        }
+      });
+
+      loadDailyPrayers();
       // Trigger interstitial check on home focus (non-sensitive screen)
+      loadPrayerTimes();
       triggerInterstitialCheck();
-    }, [])
+    }, [loadPrayerTimes, loadDailyPrayers])
   );
 
   const onRefresh = async () => {
@@ -230,16 +259,29 @@ export default function HomeScreen() {
         {/* Header */}
         <View style={styles.header}>
           <View style={styles.headerLeft}>
-            <Text style={[styles.appName, { color: C.gold }]}>NurYolu</Text>
+            <Text style={[styles.appName, { color: C.gold }]}>KALP KIBLESİ</Text>
             <Text style={[styles.greeting, { color: C.text }]}>
               {greeting.icon}{' '}
               {userName ? `${greeting.title}, ${userName}` : greeting.title}
             </Text>
             <Text style={[styles.greetingSub, { color: C.textMuted }]}>{greeting.sub}</Text>
           </View>
-          <TouchableOpacity style={[styles.settingsBtn, { backgroundColor: C.card, ...Shadow.sm }]} onPress={() => router.push('/settings')}>
-            <Ionicons name="settings-outline" size={22} color={C.primary} />
-          </TouchableOpacity>
+          <View style={styles.headerActions}>
+            <TouchableOpacity
+              style={[styles.settingsBtn, { backgroundColor: C.card, ...Shadow.sm }]}
+              onPress={toggleTheme}
+              accessibilityLabel={isDark ? 'Açık temaya geç' : 'Koyu temaya geç'}
+            >
+              <Ionicons name={isDark ? 'sunny-outline' : 'moon-outline'} size={20} color={C.primary} />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.settingsBtn, { backgroundColor: C.card, ...Shadow.sm }]}
+              onPress={() => router.push('/settings')}
+              accessibilityLabel="Ayarlar"
+            >
+              <Ionicons name="settings-outline" size={22} color={C.primary} />
+            </TouchableOpacity>
+          </View>
         </View>
 
         {/* Home Screen Widgets Section */}
@@ -252,40 +294,42 @@ export default function HomeScreen() {
         </View>
 
         {/* Prayer Times Row Card */}
-        <View style={[styles.prayerCard, { backgroundColor: C.primary }]}>
-          <GeometricPattern />
-          <View style={styles.prayerCardContent}>
-            <View style={styles.prayerLeft}>
-              <Text style={styles.prayerLabel}>Namaz Vakitleri</Text>
-              <Text style={styles.prayerName}>{prayerTimes?.city ?? '...'}</Text>
-            </View>
-            <View style={styles.prayerRight}>
-              <PrayerProgressRing
-                completed={completedCount}
-                total={totalPrayers}
-                size={52}
-                primaryColor={C.primary}
-                goldColor={C.gold}
-              />
-              <View style={styles.ringOverlay}>
-                <Text style={styles.ringOverlayText}>{completedCount}/{totalPrayers}</Text>
+        {widgetSettings.showPrayerWidget && (
+          <View style={[styles.prayerCard, { backgroundColor: C.primary }]}>
+            <GeometricPattern />
+            <View style={styles.prayerCardContent}>
+              <View style={styles.prayerLeft}>
+                <Text style={styles.prayerLabel}>Namaz Vakitleri</Text>
+                <Text style={styles.prayerName}>{prayerTimes?.city ?? '...'}</Text>
+              </View>
+              <View style={styles.prayerRight}>
+                <PrayerProgressRing
+                  completed={completedCount}
+                  total={totalPrayers}
+                  size={52}
+                  primaryColor={C.primary}
+                  goldColor={C.gold}
+                />
+                <View style={styles.ringOverlay}>
+                  <Text style={styles.ringOverlayText}>{completedCount}/{totalPrayers}</Text>
+                </View>
               </View>
             </View>
+            <View style={styles.prayerRow}>
+              {prayerList.map((p) => {
+                const isActive = p.minutes <= currentMins &&
+                  (prayerList.findIndex(pp => pp.minutes > currentMins) === -1 ||
+                   prayerList.findIndex(pp => pp.minutes > currentMins) > prayerList.indexOf(p));
+                return (
+                  <View key={p.name} style={[styles.prayerTimeItem, isActive && styles.prayerTimeItemActive]}>
+                    <Text style={[styles.prayerTimeName, isActive && { color: C.goldLight, fontWeight: '700' }]}>{p.displayName}</Text>
+                    <Text style={[styles.prayerTimeValue, isActive && { color: '#fff' }]}>{p.time}</Text>
+                  </View>
+                );
+              })}
+            </View>
           </View>
-          <View style={styles.prayerRow}>
-            {prayerList.map((p) => {
-              const isActive = p.minutes <= currentMins &&
-                (prayerList.findIndex(pp => pp.minutes > currentMins) === -1 ||
-                 prayerList.findIndex(pp => pp.minutes > currentMins) > prayerList.indexOf(p));
-              return (
-                <View key={p.name} style={[styles.prayerTimeItem, isActive && styles.prayerTimeItemActive]}>
-                  <Text style={[styles.prayerTimeName, isActive && { color: C.goldLight, fontWeight: '700' }]}>{p.displayName}</Text>
-                  <Text style={[styles.prayerTimeValue, isActive && { color: '#fff' }]}>{p.time}</Text>
-                </View>
-              );
-            })}
-          </View>
-        </View>
+        )}
 
         {/* Daily Prayer Tracker */}
         <View style={[styles.trackerCard, { backgroundColor: C.card, borderColor: C.border }]}>
@@ -357,46 +401,50 @@ export default function HomeScreen() {
           <Text style={[styles.sectionTitle, { color: C.text }]}>G{'\u00FC'}n{'\u00FC'}n Rehberi</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalScroll}>
             {/* Günün İsmi */}
-            <View style={[styles.dailyCard, { backgroundColor: C.primary }]}>
-              <View style={styles.dailyCardHeader}>
-                <View style={[styles.dailyCardBadge, { backgroundColor: 'rgba(255,255,255,0.2)' }]}>
-                  <Text style={styles.dailyCardBadgeText}>{'Günün İsmi'}</Text>
+            {widgetSettings.showNameWidget && (
+              <View style={[styles.dailyCard, { backgroundColor: C.primary }]}>
+                <View style={styles.dailyCardHeader}>
+                  <View style={[styles.dailyCardBadge, { backgroundColor: 'rgba(255,255,255,0.2)' }]}>
+                    <Text style={styles.dailyCardBadgeText}>{'Günün İsmi'}</Text>
+                  </View>
+                  <TouchableOpacity
+                    style={styles.cardShareBtn}
+                    onPress={() => Share.share({ message: `${todayName.arabic}\n${todayName.turkish} — ${todayName.meaning}\n\n${todayName.description}\n\nKalp Kıblesi` })}
+                    activeOpacity={0.7}
+                  >
+                    <Ionicons name="share-outline" size={16} color="rgba(255,255,255,0.8)" />
+                  </TouchableOpacity>
                 </View>
-                <TouchableOpacity
-                  style={styles.cardShareBtn}
-                  onPress={() => Share.share({ message: `${todayName.arabic}\n${todayName.turkish} — ${todayName.meaning}\n\n${todayName.description}\n\nNurYolu` })}
-                  activeOpacity={0.7}
-                >
-                  <Ionicons name="share-outline" size={16} color="rgba(255,255,255,0.8)" />
-                </TouchableOpacity>
+                <Text style={[styles.nameArabic, { color: C.goldLight }]}>{todayName.arabic}</Text>
+                <Text style={styles.nameTurkish}>{todayName.turkish}</Text>
+                <Text style={[styles.nameMeaning, { color: C.goldLight }]}>{todayName.meaning}</Text>
+                <Text style={styles.nameDesc} numberOfLines={3}>{todayName.description}</Text>
               </View>
-              <Text style={[styles.nameArabic, { color: C.goldLight }]}>{todayName.arabic}</Text>
-              <Text style={styles.nameTurkish}>{todayName.turkish}</Text>
-              <Text style={[styles.nameMeaning, { color: C.goldLight }]}>{todayName.meaning}</Text>
-              <Text style={styles.nameDesc} numberOfLines={3}>{todayName.description}</Text>
-            </View>
+            )}
 
             {/* Günün Duası */}
-            <View style={[styles.dailyCard, { backgroundColor: C.primaryDark }]}>
-              <View style={styles.dailyCardHeader}>
-                <View style={[styles.dailyCardBadge, { backgroundColor: 'rgba(255,255,255,0.15)' }]}>
-                  <Text style={styles.dailyCardBadgeText}>{'Günün Duası'}</Text>
+            {widgetSettings.showDuaWidget && (
+              <View style={[styles.dailyCard, { backgroundColor: C.primaryDark }]}>
+                <View style={styles.dailyCardHeader}>
+                  <View style={[styles.dailyCardBadge, { backgroundColor: 'rgba(255,255,255,0.15)' }]}>
+                    <Text style={styles.dailyCardBadgeText}>{'Günün Duası'}</Text>
+                  </View>
+                  <TouchableOpacity
+                    style={styles.cardShareBtn}
+                    onPress={() => Share.share({ message: `${todayDua.title}\n\n${todayDua.arabic}\n\n${todayDua.turkish}\n\n${todayDua.when}\n\nKalp Kıblesi` })}
+                    activeOpacity={0.7}
+                  >
+                    <Ionicons name="share-outline" size={16} color="rgba(255,255,255,0.7)" />
+                  </TouchableOpacity>
                 </View>
-                <TouchableOpacity
-                  style={styles.cardShareBtn}
-                  onPress={() => Share.share({ message: `${todayDua.title}\n\n${todayDua.arabic}\n\n${todayDua.turkish}\n\n${todayDua.when}\n\nNurYolu` })}
-                  activeOpacity={0.7}
-                >
-                  <Ionicons name="share-outline" size={16} color="rgba(255,255,255,0.7)" />
-                </TouchableOpacity>
+                <Text style={[styles.duaArabic, { color: C.goldLight }]}>{todayDua.arabic}</Text>
+                <Text style={styles.duaTurkish}>{todayDua.turkish}</Text>
+                <View style={styles.duaWhenBadge}>
+                  <Ionicons name="time-outline" size={12} color={C.gold} />
+                  <Text style={[styles.duaWhen, { color: C.goldLight }]}>{todayDua.when}</Text>
+                </View>
               </View>
-              <Text style={[styles.duaArabic, { color: C.goldLight }]}>{todayDua.arabic}</Text>
-              <Text style={styles.duaTurkish}>{todayDua.turkish}</Text>
-              <View style={styles.duaWhenBadge}>
-                <Ionicons name="time-outline" size={12} color={C.gold} />
-                <Text style={[styles.duaWhen, { color: C.goldLight }]}>{todayDua.when}</Text>
-              </View>
-            </View>
+            )}
 
             {/* Günlük Bilgi — same theme color as Günün İsmi */}
             <View style={[styles.dailyCard, { backgroundColor: C.primary }]}>
@@ -406,7 +454,7 @@ export default function HomeScreen() {
                 </View>
                 <TouchableOpacity
                   style={styles.cardShareBtn}
-                  onPress={() => Share.share({ message: `${todayFact.title}\n\n${todayFact.content}\n\nNurYolu` })}
+                  onPress={() => Share.share({ message: `${todayFact.title}\n\n${todayFact.content}\n\nKalp Kıblesi` })}
                   activeOpacity={0.7}
                 >
                   <Ionicons name="share-outline" size={16} color="rgba(255,255,255,0.8)" />
@@ -443,7 +491,7 @@ export default function HomeScreen() {
           </View>
         </View>
 
-        {/* Hac{'\u0131'} AI Banner */}
+        {/* Kalp Kıblesi AI Banner */}
         <TouchableOpacity
           style={[styles.aiBanner, { backgroundColor: C.card, borderColor: C.gold }]}
           onPress={() => router.push('/haci-ai')}
@@ -453,7 +501,7 @@ export default function HomeScreen() {
               <Ionicons name="sparkles" size={28} color={C.gold} />
             </View>
             <View style={styles.aiBannerText}>
-              <Text style={[styles.aiBannerTitle, { color: C.text }]}>Hac{'\u0131'} AI</Text>
+              <Text style={[styles.aiBannerTitle, { color: C.text }]}>Kalp Kıblesi AI</Text>
               <Text style={[styles.aiBannerSub, { color: C.textMuted }]}>{'\u0130'}slami sorular{'\u0131'}n{'\u0131'}z i{'\u00E7'}in yapay zeka asistan{'\u0131'}</Text>
             </View>
             <Ionicons name="chevron-forward" size={20} color={C.primary} />
@@ -469,7 +517,7 @@ export default function HomeScreen() {
             <Text style={styles.premiumStar}>{'✨'}</Text>
             <View style={styles.premiumText}>
               <Text style={[styles.premiumTitle, { color: '#fff' }]}>Reklamları Kaldır</Text>
-              <Text style={[styles.premiumSub, { color: 'rgba(255,255,255,0.75)' }]}>Destekçi olun · Sınırsız AI & temalar</Text>
+              <Text style={[styles.premiumSub, { color: 'rgba(255,255,255,0.75)' }]}>Destekçi olun · Reklamsız & sınırsız AI</Text>
             </View>
             <Ionicons name="arrow-forward-circle" size={26} color="#C9A84C" />
           </TouchableOpacity>
@@ -510,6 +558,11 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   greetingSub: { fontSize: 13 },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   settingsBtn: {
     width: 40,
     height: 40,

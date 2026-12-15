@@ -121,6 +121,18 @@ export default function SignupScreen() {
           >
             <Text style={styles.signupBtnText}>{isLoading ? 'Kayıt Yapılıyor...' : 'Kayıt Ol'}</Text>
           </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => router.push('/privacy-policy')}
+            style={styles.privacyNotice}
+          >
+            <Text style={[styles.privacyNoticeText, { color: C.textMuted }]}>
+              Kayıt olarak{' '}
+              <Text style={[styles.privacyNoticeLink, { color: C.primary }]}>
+                Gizlilik Politikası
+              </Text>
+              ’nı kabul etmiş olursunuz.
+            </Text>
+          </TouchableOpacity>
         </View>
 
         <View style={styles.footer}>
@@ -148,6 +160,9 @@ const styles = StyleSheet.create({
   eyeBtn: { padding: 4 },
   signupBtn: { borderRadius: 16, paddingVertical: 16, alignItems: 'center', ...Shadow.md, marginTop: 4 },
   signupBtnText: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  privacyNotice: { alignItems: 'center', paddingTop: 4 },
+  privacyNoticeText: { fontSize: 12, textAlign: 'center', lineHeight: 18 },
+  privacyNoticeLink: { fontWeight: '700', textDecorationLine: 'underline' },
   footer: { flexDirection: 'row', justifyContent: 'center', marginTop: 24 },
   footerText: { fontSize: 14 },
   footerLink: { fontSize: 14, fontWeight: '700' },

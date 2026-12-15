@@ -98,7 +98,7 @@ export default function ToolsScreen() {
     },
     {
       id: 'haci',
-      title: 'Hacı AI',
+      title: 'Kalp Kıblesi AI',
       subtitle: 'İslami soru & cevap',
       icon: 'sparkles-outline' as keyof typeof Ionicons.glyphMap,
       color: C.gold,
@@ -108,15 +108,6 @@ export default function ToolsScreen() {
   ];
 
   const PREMIUM_TOOLS = [
-    {
-      id: 'wallpapers',
-      title: 'Duvar Kağıtları',
-      subtitle: 'İslami wallpapers & temalar',
-      icon: 'image-outline' as keyof typeof Ionicons.glyphMap,
-      color: '#6B48C8',
-      bg: '#F0EBFB',
-      route: '/wallpapers',
-    },
     ...(isSupporter
       ? []
       : [
@@ -158,26 +149,30 @@ export default function ToolsScreen() {
           ))}
         </View>
 
-        <Text style={[styles.sectionLabel, { color: C.textMuted, marginTop: 24 }]}>Premium</Text>
-        {PREMIUM_TOOLS.map((tool) => (
-          <TouchableOpacity
-            key={tool.id}
-            style={[styles.premiumCard, { backgroundColor: C.card, borderColor: tool.id === 'premium' ? C.gold : C.border }]}
-            onPress={() => router.push(tool.route as never)}
-            activeOpacity={0.7}
-          >
-            <View style={[styles.premiumIcon, { backgroundColor: tool.bg }]}>
-              <Ionicons name={tool.icon} size={24} color={tool.color} />
-            </View>
-            <View style={styles.premiumText}>
-              <Text style={[styles.premiumTitle, { color: C.text }]}>{tool.title}</Text>
-              <Text style={[styles.premiumSubtitle, { color: C.textMuted }]}>{tool.subtitle}</Text>
-            </View>
-            <View style={[styles.premiumBadge, { backgroundColor: tool.id === 'supporter' ? C.gold : '#6B48C8' }]}>
-              <Text style={styles.premiumBadgeText}>{tool.id === 'supporter' ? '❤' : 'PRO'}</Text>
-            </View>
-          </TouchableOpacity>
-        ))}
+        {PREMIUM_TOOLS.length > 0 && (
+          <>
+            <Text style={[styles.sectionLabel, { color: C.textMuted, marginTop: 24 }]}>Premium</Text>
+            {PREMIUM_TOOLS.map((tool) => (
+              <TouchableOpacity
+                key={tool.id}
+                style={[styles.premiumCard, { backgroundColor: C.card, borderColor: C.gold }]}
+                onPress={() => router.push(tool.route as never)}
+                activeOpacity={0.7}
+              >
+                <View style={[styles.premiumIcon, { backgroundColor: tool.bg }]}>
+                  <Ionicons name={tool.icon} size={24} color={tool.color} />
+                </View>
+                <View style={styles.premiumText}>
+                  <Text style={[styles.premiumTitle, { color: C.text }]}>{tool.title}</Text>
+                  <Text style={[styles.premiumSubtitle, { color: C.textMuted }]}>{tool.subtitle}</Text>
+                </View>
+                <View style={[styles.premiumBadge, { backgroundColor: C.gold }]}>
+                  <Text style={styles.premiumBadgeText}>❤</Text>
+                </View>
+              </TouchableOpacity>
+            ))}
+          </>
+        )}
 
         <View style={{ height: 20 }} />
       </ScrollView>

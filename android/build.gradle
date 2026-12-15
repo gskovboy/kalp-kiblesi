@@ -6,7 +6,7 @@ buildscript {
         minSdkVersion = 24
         compileSdkVersion = 35
         targetSdkVersion = 35
-        ndkVersion = "26.1.10909125"
+        ndkVersion = "27.1.12297006"
         kotlinVersion = "2.0.21"
     }
     repositories {
@@ -14,9 +14,9 @@ buildscript {
         mavenCentral()
     }
     dependencies {
-        classpath('com.android.tools.build:gradle:8.1.3')
+        classpath('com.android.tools.build:gradle:8.13.2')
         classpath('com.facebook.react:react-native-gradle-plugin')
-        classpath('org.jetbrains.kotlin:kotlin-gradle-plugin:2.0.21')
+        classpath('org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.10')
     }
 }
 
@@ -30,88 +30,3 @@ allprojects {
 
 apply plugin: "expo-root-project"
 apply plugin: "com.facebook.react.rootproject"
-
-task fixReactNative {
-    doLast {
-        def searchStr = 'std::format("{}%", dimension.value)'
-        def replaceStr = 'folly::to<std::string>(folly::format("{}%", dimension.value))'
-
-        def patchFile = { File file ->
-            if (!file.exists()) return
-            try {
-                def text = file.text
-                if (text.contains(searchStr) || text.contains('folly::sformat("{}%", dimension.value)')) {
-                    println "Patching: ${file.absolutePath}"
-                    
-                    // Direct replacement
-                    text = text.replace(searchStr, replaceStr)
-                    text = text.replace('folly::sformat("{}%", dimension.value)', replaceStr)
-                    text = text.replace('(std::string)folly::sformat("{}%", dimension.value)', replaceStr)
-
-                    // Ensure Folly headers
-                    if (!text.contains('#include <folly/Format.h>')) {
-                        if (text.contains('#include <yoga/Yoga.h>')) {
-                            text = text.replace('#include <yoga/Yoga.h>', '#include <yoga/Yoga.h>\n#include <folly/Format.h>')
-                        } else {
-                            text = "#include <folly/Format.h>\n" + text
-                        }
-                    }
-                    if (!text.contains('#include <folly/Conv.h>')) {
-                        text = text.replace('#include <folly/Format.h>', '#include <folly/Format.h>\n#include <folly/Conv.h>')
-                    }
-                    
-                    file.setWritable(true)
-                    file.write(text)
-                    println "Successfully patched ${file.name}!"
-                }
-            } catch (Exception e) {
-                println "Error patching ${file.absolutePath}: ${e.message}"
-            }
-        }
-
-        println "Starting aggressive React Native build fix..."
-        
-        // 1. Patch local node_modules
-        def rnCommonDir = new File(rootDir, "../node_modules/react-native/ReactCommon")
-        if (rnCommonDir.exists()) {
-            println "Scanning node_modules/react-native/ReactCommon..."
-            rnCommonDir.eachFileRecurse { if (it.name == "graphicsConversions.h") patchFile(it) }
-        }
-        
-        // 2. Patch ALL occurrences in Gradle cache
-        def userHome = System.getProperty("user.home")
-        def cacheDirs = [
-            new File(gradle.gradleUserHomeDir, "caches"),
-            new File(userHome, ".gradle/caches"),
-            new File("C:/Users/gskov/.gradle/caches")
-        ].unique()
-
-        cacheDirs.each { cacheDir ->
-            if (cacheDir.exists()) {
-                println "Scanning Gradle cache at ${cacheDir.absolutePath}..."
-                // Using a more efficient search if possible, or being more specific
-                def transformsDir = new File(cacheDir, "8.14.3/transforms") // Specific version from log
-                if (transformsDir.exists()) {
-                    transformsDir.eachFileRecurse { 
-                        if (it.name == "graphicsConversions.h") patchFile(it)
-                    }
-                } else {
-                    // Fallback to searching the whole cache if the version directory doesn't match
-                    cacheDir.eachFileRecurse {
-                        if (it.name == "graphicsConversions.h") patchFile(it)
-                    }
-                }
-            }
-        }
-        println "Aggressive build fix finished."
-    }
-}
-
-// Hook the fix into the build process
-allprojects {
-    tasks.configureEach { task ->
-        if (task.name.contains("configureCMake") || task.name.contains("buildCMake") || task.name == "preBuild") {
-            task.dependsOn ":fixReactNative"
-        }
-    }
-}

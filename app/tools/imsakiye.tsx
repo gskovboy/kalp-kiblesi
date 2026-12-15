@@ -12,7 +12,13 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Shadow } from '@/constants/theme';
 import { useTheme } from '@/contexts/ThemeContext';
-import { fetchPrayerTimes, DailyPrayerTimes, timeToMinutes } from '@/lib/prayerTimes';
+import {
+  fetchPrayerTimes,
+  fetchPrayerTimesForUserSettings,
+  DailyPrayerTimes,
+  timeToMinutes,
+} from '@/lib/prayerTimes';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const PRAYER_DISPLAY = [
   { key: 'Imsak', label: 'İmsak', icon: '🌙' },
@@ -30,6 +36,11 @@ const CITIES = [
   { label: 'İzmir', city: 'Izmir', country: 'Turkey' },
   { label: 'Bursa', city: 'Bursa', country: 'Turkey' },
   { label: 'Antalya', city: 'Antalya', country: 'Turkey' },
+  { label: 'Adana', city: 'Adana', country: 'Turkey' },
+  { label: 'Konya', city: 'Konya', country: 'Turkey' },
+  { label: 'Gaziantep', city: 'Gaziantep', country: 'Turkey' },
+  { label: 'Kayseri', city: 'Kayseri', country: 'Turkey' },
+  { label: 'Trabzon', city: 'Trabzon', country: 'Turkey' },
 ];
 
 export default function ImsakiyeScreen() {
@@ -38,15 +49,36 @@ export default function ImsakiyeScreen() {
   const { C } = useTheme();
   const [times, setTimes] = useState<DailyPrayerTimes | null>(null);
   const [loading, setLoading] = useState(true);
-  const [selectedCity, setSelectedCity] = useState(CITIES[0]);
+  const [selectedCity, setSelectedCity] = useState<{ label: string; city: string; country: string } | null>(null);
   const [showCityPicker, setShowCityPicker] = useState(false);
 
   useEffect(() => {
     const load = async () => {
       setLoading(true);
       try {
-        const t = await fetchPrayerTimes(selectedCity.city, selectedCity.country);
-        setTimes(t);
+        if (selectedCity) {
+          const t = await fetchPrayerTimes(selectedCity.city, selectedCity.country);
+          setTimes({ ...t, city: selectedCity.label });
+        } else {
+          // Use saved settings city or GPS auto-location initially
+          let val = await AsyncStorage.getItem('@nuryolu_settings');
+          if (!val) val = await AsyncStorage.getItem('@islamimate_settings');
+          const t = await fetchPrayerTimesForUserSettings();
+          setTimes(t);
+          if (val) {
+            try {
+              const saved = JSON.parse(val);
+              if (!saved.autoLocation && saved.city) {
+                const matched = CITIES.find(
+                  (c) => c.label.toLocaleLowerCase('tr-TR') === String(saved.city).trim().toLocaleLowerCase('tr-TR')
+                );
+                if (matched) {
+                  setSelectedCity(matched);
+                }
+              }
+            } catch {}
+          }
+        }
       } finally {
         setLoading(false);
       }
@@ -79,6 +111,7 @@ export default function ImsakiyeScreen() {
 
   const today = new Date();
   const dateStr = today.toLocaleDateString('tr-TR', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+  const activeCityLabel = selectedCity?.label ?? times?.city ?? 'İstanbul';
 
   return (
     <View style={[styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom, backgroundColor: C.background }]}>
@@ -93,7 +126,7 @@ export default function ImsakiyeScreen() {
           onPress={() => setShowCityPicker((v) => !v)}
         >
           <Ionicons name="location-outline" size={16} color={C.primary} />
-          <Text style={[styles.cityBtnText, { color: C.primary }]}>{selectedCity.label}</Text>
+          <Text style={[styles.cityBtnText, { color: C.primary }]}>{activeCityLabel}</Text>
           <Ionicons name="chevron-down" size={14} color={C.primary} />
         </TouchableOpacity>
       </View>
@@ -105,13 +138,13 @@ export default function ImsakiyeScreen() {
             {CITIES.map((c) => (
               <TouchableOpacity
                 key={c.city}
-                style={[styles.cityOption, selectedCity.city === c.city && { backgroundColor: C.green50 }]}
+                style={[styles.cityOption, selectedCity?.city === c.city && { backgroundColor: C.green50 }]}
                 onPress={() => { setSelectedCity(c); setShowCityPicker(false); }}
               >
-                <Text style={[styles.cityOptionText, { color: C.text }, selectedCity.city === c.city && { color: C.primary, fontWeight: '700' }]}>
+                <Text style={[styles.cityOptionText, { color: C.text }, selectedCity?.city === c.city && { color: C.primary, fontWeight: '700' }]}>
                   {c.label}
                 </Text>
-                {selectedCity.city === c.city && <Ionicons name="checkmark" size={16} color={C.primary} />}
+                {selectedCity?.city === c.city && <Ionicons name="checkmark" size={16} color={C.primary} />}
               </TouchableOpacity>
             ))}
           </View>
@@ -120,7 +153,7 @@ export default function ImsakiyeScreen() {
         {/* Date Header */}
         <View style={[styles.dateCard, { backgroundColor: C.primary }]}>
           <Text style={styles.dateText}>{dateStr}</Text>
-          <Text style={styles.cityText}>{selectedCity.label}</Text>
+          <Text style={styles.cityText}>{activeCityLabel}</Text>
         </View>
 
         {loading ? (

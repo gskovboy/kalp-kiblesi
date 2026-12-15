@@ -77,7 +77,7 @@ export default function KazaTrackerScreen() {
       if (val) {
         setData(JSON.parse(val));
       }
-    } catch (e) {}
+    } catch {}
   };
 
   const save = async (newData: KazaData) => {
@@ -262,7 +262,9 @@ export default function KazaTrackerScreen() {
         {/* Prayer List */}
         <View style={styles.listHeader}>
           <Text style={[styles.sectionTitle, { color: C.text }]}>Vakitler</Text>
-          <Text style={[styles.sectionSubtitle, { color: C.textMuted }]}>Borç miktarını girmek için "Hedef" kısmına dokunun</Text>
+          <Text style={[styles.sectionSubtitle, { color: C.textMuted }]}>
+            {'Borç miktarını girmek için "Hedef" kısmına dokunun'}
+          </Text>
         </View>
 
         {KAZA_PRAYERS.map((prayer) => {

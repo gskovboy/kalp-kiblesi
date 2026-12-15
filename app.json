@@ -1,23 +1,23 @@
 {
   "expo": {
-    "name": "NurYolu",
-    "slug": "nuryolu-namaz",
+    "name": "Kalp Kıblesi",
+    "slug": "kalp-kiblesi",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "nuryolu",
+    "scheme": "kalpkiblesi",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.nuryolu.namaz"
+      "bundleIdentifier": "com.kalpkiblesi.namaz"
     },
     "android": {
-      "package": "com.nuryolu.namaz",
+      "package": "com.kalpkiblesi.namaz",
       "versionCode": 1,
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
-        "backgroundColor": "#ffffff"
+        "backgroundColor": "#0B3D30"
       },
       "edgeToEdgeEnabled": true,
       "softwareKeyboardLayoutMode": "resize",
@@ -27,6 +27,11 @@
         "ACCESS_COARSE_LOCATION",
         "ACCESS_FINE_LOCATION",
         "VIBRATE"
+      ],
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW"
       ]
     },
     "web": {
@@ -40,15 +45,22 @@
         "expo-splash-screen",
         {
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 200,
+          "imageWidth": 220,
           "resizeMode": "contain",
-          "backgroundColor": "#ffffff"
+          "backgroundColor": "#0B3D30"
         }
       ],
       "expo-notifications",
       "expo-location",
       "expo-font",
-      "expo-task-manager"
+      "expo-task-manager",
+      [
+        "react-native-google-mobile-ads",
+        {
+          "androidAppId": "ca-app-pub-0674490989384857~8325232946",
+          "iosAppId": "ca-app-pub-3940256099942544~1458002511"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
