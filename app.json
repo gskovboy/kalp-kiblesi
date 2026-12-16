@@ -14,7 +14,7 @@
     },
     "android": {
       "package": "com.kalpkiblesi.namaz",
-      "versionCode": 1,
+      "versionCode": 2,
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#0B3D30"
