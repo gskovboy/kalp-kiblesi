@@ -40,7 +40,11 @@ export default function LoginScreen() {
       const { supabase } = await import('@/lib/supabase');
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) throw error;
-      router.replace('/(tabs)');
+      if (router.canGoBack()) {
+        router.back();
+      } else {
+        router.replace('/(tabs)');
+      }
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : 'Giriş yapılamadı.';
       Alert.alert('Hata', msg);

@@ -17,12 +17,15 @@ import {
   StatusBar,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import { Shadow } from '@/constants/theme';
 import { useTheme } from '@/contexts/ThemeContext';
-import { isSupabaseConfigured } from '@/lib/supabase';
+import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { getCurrentAuthUser, AuthUserSummary } from '@/lib/account';
+import { validateDuaText } from '@/lib/profanityFilter';
 import {
   DuaPost,
   fetchDuaPosts,
@@ -120,6 +123,10 @@ function CommentModal({
   hiddenCommentIds,
   onBlockAuthor,
   onHideComment,
+  authUser,
+  defaultAuthorName,
+  onNavigateLogin,
+  onNavigateSignup,
   C,
 }: {
   post: DuaPost | null;
@@ -129,6 +136,10 @@ function CommentModal({
   hiddenCommentIds: string[];
   onBlockAuthor: (authorName: string) => Promise<void>;
   onHideComment: (commentId: string) => void;
+  authUser: AuthUserSummary | null;
+  defaultAuthorName: string;
+  onNavigateLogin: () => void;
+  onNavigateSignup: () => void;
   C: ReturnType<typeof useTheme>['C'];
 }) {
   const insets = useSafeAreaInsets();
@@ -139,6 +150,12 @@ function CommentModal({
   const [submitting, setSubmitting] = useState(false);
   const [reportingComment, setReportingComment] = useState<DuaComment | null>(null);
   const [reportReason, setReportReason] = useState<string>(REPORT_REASONS[0]);
+
+  useEffect(() => {
+    if (visible && defaultAuthorName) {
+      setAuthorName((prev) => (prev.trim() ? prev : defaultAuthorName));
+    }
+  }, [visible, defaultAuthorName]);
 
   useEffect(() => {
     if (post && visible) {
@@ -202,8 +219,25 @@ function CommentModal({
   };
 
   const handleSubmit = async () => {
+    if (!authUser) {
+      Alert.alert(
+        'Üyelik Gerekli',
+        'Yorum paylaşabilmek için üye girişi yapmanız gerekmektedir.',
+        [
+          { text: 'Vazgeç', style: 'cancel' },
+          { text: 'Üye Ol', onPress: onNavigateSignup },
+          { text: 'Giriş Yap', onPress: onNavigateLogin },
+        ]
+      );
+      return;
+    }
     if (!post || !newComment.trim() || !authorName.trim()) {
       Alert.alert('Eksik Bilgi', 'Lütfen adınızı ve yorumunuzu girin.');
+      return;
+    }
+    const moderation = validateDuaText(newComment, authorName);
+    if (moderation.hasProfanity) {
+      Alert.alert('Uygunsuz İçerik', moderation.reason);
       return;
     }
     try {
@@ -215,8 +249,9 @@ function CommentModal({
       });
       setComments((prev) => [...prev, comment]);
       setNewComment('');
-    } catch {
-      Alert.alert('Hata', 'Yorum gönderilemedi.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Yorum gönderilemedi.';
+      Alert.alert('Hata', msg);
     } finally {
       setSubmitting(false);
     }
@@ -309,32 +344,57 @@ function CommentModal({
               )}
             />
           )}
-          <View style={[styles.commentInputArea, { borderTopColor: C.border }]}>
-            <TextInput
-              style={[styles.commentNameInput, { backgroundColor: C.card, color: C.text, borderColor: C.border }]}
-              placeholder="Adınız"
-              value={authorName}
-              onChangeText={setAuthorName}
-              placeholderTextColor={C.textMuted}
-            />
-            <View style={styles.commentInputRow}>
+          {authUser ? (
+            <View style={[styles.commentInputArea, { borderTopColor: C.border }]}>
               <TextInput
-                style={[styles.commentInput, { backgroundColor: C.card, color: C.text, borderColor: C.border }]}
-                placeholder="Yorumunuzu yazın..."
-                value={newComment}
-                onChangeText={setNewComment}
-                multiline
+                style={[styles.commentNameInput, { backgroundColor: C.card, color: C.text, borderColor: C.border }]}
+                placeholder="Adınız"
+                value={authorName}
+                onChangeText={setAuthorName}
                 placeholderTextColor={C.textMuted}
               />
-              <TouchableOpacity
-                style={[styles.sendBtn, { backgroundColor: C.primary }, (!newComment.trim() || !authorName.trim()) && { backgroundColor: C.textMuted }]}
-                onPress={handleSubmit}
-                disabled={submitting || !newComment.trim() || !authorName.trim()}
-              >
-                {submitting ? <ActivityIndicator size="small" color="#fff" /> : <Ionicons name="send" size={18} color="#fff" />}
-              </TouchableOpacity>
+              <View style={styles.commentInputRow}>
+                <TextInput
+                  style={[styles.commentInput, { backgroundColor: C.card, color: C.text, borderColor: C.border }]}
+                  placeholder="Yorumunuzu yazın..."
+                  value={newComment}
+                  onChangeText={setNewComment}
+                  multiline
+                  placeholderTextColor={C.textMuted}
+                />
+                <TouchableOpacity
+                  style={[styles.sendBtn, { backgroundColor: C.primary }, (!newComment.trim() || !authorName.trim()) && { backgroundColor: C.textMuted }]}
+                  onPress={handleSubmit}
+                  disabled={submitting || !newComment.trim() || !authorName.trim()}
+                >
+                  {submitting ? <ActivityIndicator size="small" color="#fff" /> : <Ionicons name="send" size={18} color="#fff" />}
+                </TouchableOpacity>
+              </View>
             </View>
-          </View>
+          ) : (
+            <View style={[styles.commentAuthGate, { borderTopColor: C.border, backgroundColor: C.card }]}>
+              <View style={styles.commentAuthTextRow}>
+                <Ionicons name="lock-closed-outline" size={18} color={C.primary} />
+                <Text style={[styles.commentAuthText, { color: C.text }]}>
+                  Yorum yazabilmek için üye girişi yapmanız gerekmektedir.
+                </Text>
+              </View>
+              <View style={styles.commentAuthBtns}>
+                <TouchableOpacity
+                  style={[styles.authBannerBtnOutline, { borderColor: C.primary }]}
+                  onPress={onNavigateSignup}
+                >
+                  <Text style={[styles.authBannerBtnOutlineText, { color: C.primary }]}>Üye Ol</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.authBannerBtnPrimary, { backgroundColor: C.primary }]}
+                  onPress={onNavigateLogin}
+                >
+                  <Text style={styles.authBannerBtnPrimaryText}>Giriş Yap</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
         </View>
       </KeyboardAvoidingView>
     </Modal>
@@ -345,11 +405,13 @@ function CreateDuaModal({
   visible,
   onClose,
   onSubmit,
+  defaultAuthorName,
   C,
 }: {
   visible: boolean;
   onClose: () => void;
   onSubmit: (data: { content: string; author_name: string; is_anonymous: boolean; category: string }) => Promise<void>;
+  defaultAuthorName: string;
   C: ReturnType<typeof useTheme>['C'];
 }) {
   const insets = useSafeAreaInsets();
@@ -359,9 +421,20 @@ function CreateDuaModal({
   const [selectedCategory, setSelectedCategory] = useState('genel');
   const [submitting, setSubmitting] = useState(false);
 
+  useEffect(() => {
+    if (visible && defaultAuthorName) {
+      setAuthorName((prev) => (prev.trim() ? prev : defaultAuthorName));
+    }
+  }, [visible, defaultAuthorName]);
+
   const handleSubmit = async () => {
     if (!newDua.trim()) { Alert.alert('Hata', 'Lütfen duanızı yazın.'); return; }
     if (!isAnonymous && !authorName.trim()) { Alert.alert('Hata', 'Lütfen adınızı girin ya da anonim olarak paylaşın.'); return; }
+    const moderation = validateDuaText(newDua, isAnonymous ? undefined : authorName);
+    if (moderation.hasProfanity) {
+      Alert.alert('Uygunsuz İçerik', moderation.reason);
+      return;
+    }
     try {
       setSubmitting(true);
       await onSubmit({
@@ -371,11 +444,12 @@ function CreateDuaModal({
         category: selectedCategory,
       });
       setNewDua('');
-      setAuthorName('');
+      setAuthorName(defaultAuthorName);
       setSelectedCategory('genel');
       onClose();
-    } catch {
-      Alert.alert('Hata', 'Dua paylaşılamadı. Supabase bağlantısını kontrol edin.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Dua paylaşılamadı. Supabase bağlantısını kontrol edin.';
+      Alert.alert('Hata', msg);
     } finally {
       setSubmitting(false);
     }
@@ -486,6 +560,7 @@ function CreateDuaModal({
 
 export default function DuaScreen() {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const { C } = useTheme();
   const [posts, setPosts] = useState<DuaPost[]>([]);
   const [loading, setLoading] = useState(true);
@@ -493,6 +568,8 @@ export default function DuaScreen() {
   const [showCreate, setShowCreate] = useState(false);
   const [selectedPost, setSelectedPost] = useState<DuaPost | null>(null);
   const [showComments, setShowComments] = useState(false);
+  const [authUser, setAuthUser] = useState<AuthUserSummary | null>(null);
+  const [defaultAuthorName, setDefaultAuthorName] = useState('');
   const [blockedAuthors, setBlockedAuthors] = useState<BlockedAuthor[]>([]);
   const [hiddenPostIds, setHiddenPostIds] = useState<string[]>([]);
   const [hiddenCommentIds, setHiddenCommentIds] = useState<string[]>([]);
@@ -501,6 +578,41 @@ export default function DuaScreen() {
   const [reportReason, setReportReason] = useState<string>(REPORT_REASONS[0]);
   const [reportDetails, setReportDetails] = useState('');
   const [submittingReport, setSubmittingReport] = useState(false);
+
+  const loadAuthState = useCallback(async () => {
+    const user = await getCurrentAuthUser();
+    setAuthUser(user);
+
+    let preferredName = '';
+    if (user && isSupabaseConfigured) {
+      try {
+        const { data } = await supabase.auth.getSession();
+        const metaName = data.session?.user?.user_metadata?.full_name;
+        if (typeof metaName === 'string' && metaName.trim()) {
+          preferredName = metaName.trim();
+        }
+      } catch {
+        // Ignore session metadata errors
+      }
+    }
+
+    if (!preferredName) {
+      try {
+        const raw = await AsyncStorage.getItem('@nuryolu_profile');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          const full = [parsed?.firstName, parsed?.lastName].filter(Boolean).join(' ').trim();
+          if (full) preferredName = full;
+        }
+      } catch {
+        // Ignore local profile read errors
+      }
+    }
+
+    if (preferredName) {
+      setDefaultAuthorName(preferredName);
+    }
+  }, []);
 
   const loadModerationState = useCallback(async () => {
     const [blocked, hiddenPosts, hiddenComments] = await Promise.all([
@@ -526,13 +638,20 @@ export default function DuaScreen() {
 
   useFocusEffect(
     useCallback(() => {
+      loadAuthState();
       loadModerationState();
-    }, [loadModerationState])
+    }, [loadAuthState, loadModerationState])
   );
 
   useEffect(() => {
+    loadAuthState();
     loadModerationState();
     loadPosts();
+    const { data: authListener } = isSupabaseConfigured
+      ? supabase.auth.onAuthStateChange(() => {
+          loadAuthState();
+        })
+      : { data: { subscription: null } };
     const unsub = subscribeToDuaPosts((post) => {
       setPosts((prev) => {
         const idx = prev.findIndex((p) => p.id === post.id);
@@ -544,8 +663,31 @@ export default function DuaScreen() {
         return [post, ...prev];
       });
     });
-    return unsub;
-  }, [loadPosts, loadModerationState]);
+    return () => {
+      unsub();
+      authListener?.subscription?.unsubscribe();
+    };
+  }, [loadAuthState, loadPosts, loadModerationState]);
+
+  const promptAuthRequired = useCallback(() => {
+    Alert.alert(
+      'Üyelik Gerekli',
+      'Dua Kardeşliği bölümünde paylaşım yapabilmek için üye girişi yapmanız gerekmektedir.',
+      [
+        { text: 'Vazgeç', style: 'cancel' },
+        { text: 'Üye Ol', onPress: () => router.push('/(auth)/signup') },
+        { text: 'Giriş Yap', onPress: () => router.push('/(auth)/login') },
+      ]
+    );
+  }, [router]);
+
+  const handleOpenCreate = useCallback(() => {
+    if (!authUser) {
+      promptAuthRequired();
+      return;
+    }
+    setShowCreate(true);
+  }, [authUser, promptAuthRequired]);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -637,6 +779,31 @@ export default function DuaScreen() {
         </View>
       )}
 
+      {isSupabaseConfigured && !authUser && (
+        <View style={[styles.authBanner, { backgroundColor: C.card, borderColor: C.border }]}>
+          <View style={styles.authBannerInfo}>
+            <Ionicons name="lock-closed-outline" size={18} color={C.primary} />
+            <Text style={[styles.authBannerText, { color: C.text }]}>
+              Dua paylaşmak ve yorum yapmak için üye girişi yapmalısınız.
+            </Text>
+          </View>
+          <View style={styles.authBannerActions}>
+            <TouchableOpacity
+              style={[styles.authBannerBtnOutline, { borderColor: C.primary }]}
+              onPress={() => router.push('/(auth)/signup')}
+            >
+              <Text style={[styles.authBannerBtnOutlineText, { color: C.primary }]}>Üye Ol</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.authBannerBtnPrimary, { backgroundColor: C.primary }]}
+              onPress={() => router.push('/(auth)/login')}
+            >
+              <Text style={styles.authBannerBtnPrimaryText}>Giriş Yap</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
+
       {loading ? (
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={C.primary} />
@@ -653,7 +820,7 @@ export default function DuaScreen() {
               <Text style={styles.emptyIcon}>🤲</Text>
               <Text style={[styles.emptyTitle, { color: C.text }]}>Henüz dua paylaşılmadı</Text>
               <Text style={[styles.emptySubtitle, { color: C.textMuted }]}>İlk duayı sen paylaş ve kardeşlerinle birlikte amin de!</Text>
-              <TouchableOpacity style={[styles.emptyBtn, { backgroundColor: C.primary }]} onPress={() => setShowCreate(true)}>
+              <TouchableOpacity style={[styles.emptyBtn, { backgroundColor: C.primary }]} onPress={handleOpenCreate}>
                 <Text style={styles.emptyBtnText}>Dua Paylaş</Text>
               </TouchableOpacity>
             </View>
@@ -673,7 +840,7 @@ export default function DuaScreen() {
       {/* FAB */}
       <TouchableOpacity
         style={[styles.fab, { backgroundColor: C.primary, ...Shadow.lg }]}
-        onPress={() => setShowCreate(true)}
+        onPress={handleOpenCreate}
         activeOpacity={0.85}
       >
         <Ionicons name="add" size={28} color="#fff" />
@@ -683,6 +850,7 @@ export default function DuaScreen() {
         visible={showCreate}
         onClose={() => setShowCreate(false)}
         onSubmit={handleSubmitDua}
+        defaultAuthorName={defaultAuthorName}
         C={C}
       />
 
@@ -694,6 +862,16 @@ export default function DuaScreen() {
         hiddenCommentIds={hiddenCommentIds}
         onBlockAuthor={handleBlockAuthor}
         onHideComment={(commentId) => setHiddenCommentIds((prev) => [...prev, commentId])}
+        authUser={authUser}
+        defaultAuthorName={defaultAuthorName}
+        onNavigateLogin={() => {
+          setShowComments(false);
+          router.push('/(auth)/login');
+        }}
+        onNavigateSignup={() => {
+          setShowComments(false);
+          router.push('/(auth)/signup');
+        }}
         C={C}
       />
 
@@ -855,6 +1033,35 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   noSupabaseText: { flex: 1, fontSize: 12, lineHeight: 18 },
+  authBanner: {
+    marginHorizontal: 20,
+    marginBottom: 6,
+    borderRadius: 14,
+    padding: 12,
+    borderWidth: 1,
+    gap: 10,
+    ...Shadow.sm,
+  },
+  authBannerInfo: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  authBannerText: { flex: 1, fontSize: 13, fontWeight: '500', lineHeight: 18 },
+  authBannerActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
+  authBannerBtnOutline: {
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderWidth: 1,
+  },
+  authBannerBtnOutlineText: { fontSize: 13, fontWeight: '700' },
+  authBannerBtnPrimary: {
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+  },
+  authBannerBtnPrimaryText: { color: '#fff', fontSize: 13, fontWeight: '700' },
+  commentAuthGate: { padding: 16, borderTopWidth: 1, gap: 10 },
+  commentAuthTextRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  commentAuthText: { flex: 1, fontSize: 13, fontWeight: '500', lineHeight: 18 },
+  commentAuthBtns: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
   loadingContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
   loadingText: { fontSize: 14 },
   listContent: { padding: 20, gap: 14, paddingBottom: 100 },

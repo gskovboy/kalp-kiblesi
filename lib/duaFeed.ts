@@ -1,5 +1,39 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase, isSupabaseConfigured } from './supabase';
+import { validateDuaText } from './profanityFilter';
+
+export class AuthRequiredError extends Error {
+  constructor(message = 'Dua veya yorum paylaşabilmek için üye girişi yapmanız gerekmektedir.') {
+    super(message);
+    this.name = 'AuthRequiredError';
+  }
+}
+
+export class ProfanityError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ProfanityError';
+  }
+}
+
+async function requireAuthenticatedSession() {
+  const { data } = await supabase.auth.getSession();
+  const user = data.session?.user;
+  if (!user) {
+    throw new AuthRequiredError();
+  }
+  return user;
+}
+
+function isAuthRlsError(error: { code?: string; message?: string } | null | undefined): boolean {
+  if (!error) return false;
+  const msg = (error.message ?? '').toLowerCase();
+  return (
+    error.code === '42501' ||
+    msg.includes('row-level security') ||
+    msg.includes('permission denied')
+  );
+}
 
 const BLOCKED_AUTHORS_KEY = '@kalpkiblesi_blocked_authors';
 const HIDDEN_POSTS_KEY = '@kalpkiblesi_hidden_posts';
@@ -90,7 +124,20 @@ export async function fetchDuaPostWithComments(postId: string): Promise<DuaPostW
 }
 
 export async function createDuaPost(input: CreatePostInput): Promise<DuaPost> {
-  if (!isSupabaseConfigured) throw new Error('Supabase not configured');
+  if (!isSupabaseConfigured) throw new Error('Supabase bağlantısı yapılandırılmadı.');
+  await requireAuthenticatedSession();
+
+  const moderation = validateDuaText(
+    input.content,
+    input.is_anonymous ? undefined : input.author_name
+  );
+  if (moderation.hasProfanity) {
+    throw new ProfanityError(
+      moderation.reason ??
+        'Paylaşımınız uygunsuz veya argo ifadeler içerdiği için gönderilemedi.'
+    );
+  }
+
   const basePayload = {
     content: input.content.trim(),
     author_name: input.author_name.trim(),
@@ -109,6 +156,12 @@ export async function createDuaPost(input: CreatePostInput): Promise<DuaPost> {
     .single();
 
   if (error) {
+    if (isAuthRlsError(error)) {
+      throw new AuthRequiredError(
+        'Oturumunuz sona ermiş olabilir. Paylaşım yapmak için lütfen tekrar giriş yapın.'
+      );
+    }
+
     const isMissingCategoryColumn =
       input.category &&
       (error.code === 'PGRST204' ||
@@ -122,12 +175,17 @@ export async function createDuaPost(input: CreatePostInput): Promise<DuaPost> {
         .select()
         .single();
       if (retry.error) {
-        throw new Error(`Failed to create dua post: ${retry.error.message}`);
+        if (isAuthRlsError(retry.error)) {
+          throw new AuthRequiredError(
+            'Oturumunuz sona ermiş olabilir. Paylaşım yapmak için lütfen tekrar giriş yapın.'
+          );
+        }
+        throw new Error(`Dua paylaşılamadı: ${retry.error.message}`);
       }
       return retry.data;
     }
 
-    throw new Error(`Failed to create dua post: ${error.message}`);
+    throw new Error(`Dua paylaşılamadı: ${error.message}`);
   }
 
   return data;
@@ -170,7 +228,17 @@ export async function fetchDuaComments(postId: string): Promise<DuaComment[]> {
 }
 
 export async function createDuaComment(input: CreateCommentInput): Promise<DuaComment> {
-  if (!isSupabaseConfigured) throw new Error('Supabase not configured');
+  if (!isSupabaseConfigured) throw new Error('Supabase bağlantısı yapılandırılmadı.');
+  await requireAuthenticatedSession();
+
+  const moderation = validateDuaText(input.content, input.author_name);
+  if (moderation.hasProfanity) {
+    throw new ProfanityError(
+      moderation.reason ??
+        'Yorumunuz uygunsuz veya argo ifadeler içerdiği için gönderilemedi.'
+    );
+  }
+
   const { data, error } = await supabase
     .from('dua_comments')
     .insert({
@@ -180,7 +248,14 @@ export async function createDuaComment(input: CreateCommentInput): Promise<DuaCo
     })
     .select()
     .single();
-  if (error) throw new Error(`Failed to create comment: ${error.message}`);
+  if (error) {
+    if (isAuthRlsError(error)) {
+      throw new AuthRequiredError(
+        'Oturumunuz sona ermiş olabilir. Yorum yazmak için lütfen tekrar giriş yapın.'
+      );
+    }
+    throw new Error(`Yorum gönderilemedi: ${error.message}`);
+  }
   return data;
 }
 

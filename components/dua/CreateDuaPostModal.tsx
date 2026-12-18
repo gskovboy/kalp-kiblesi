@@ -14,6 +14,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createDuaPost, type CreatePostInput } from '@/lib/duaFeed';
+import { getCurrentAuthUser } from '@/lib/account';
+import { validateDuaText } from '@/lib/profanityFilter';
 
 interface CreateDuaPostModalProps {
   visible: boolean;
@@ -46,6 +48,12 @@ export default function CreateDuaPostModal({
   }
 
   async function handleSubmit() {
+    const user = await getCurrentAuthUser();
+    if (!user) {
+      setError('Dua paylaşabilmek için üye girişi yapmanız gerekmektedir.');
+      return;
+    }
+
     const trimmedContent = content.trim();
     const trimmedName = authorName.trim();
 
@@ -55,6 +63,15 @@ export default function CreateDuaPostModal({
     }
     if (!trimmedName && !isAnonymous) {
       setError('Lütfen isminizi girin veya anonim olarak paylaşın.');
+      return;
+    }
+
+    const moderation = validateDuaText(trimmedContent, isAnonymous ? undefined : trimmedName);
+    if (moderation.hasProfanity) {
+      setError(
+        moderation.reason ??
+          'Paylaşımınız uygunsuz veya argo ifadeler içerdiği için gönderilemedi.'
+      );
       return;
     }
 
