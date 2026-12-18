@@ -35,6 +35,8 @@ import {
   formatRelativeTime,
   fetchDuaComments,
   createDuaComment,
+  deleteDuaPost,
+  deleteDuaComment,
   DuaComment,
   BlockedAuthor,
   REPORT_REASONS,
@@ -173,6 +175,31 @@ function CommentModal({
   );
 
   const handleCommentMore = (comment: DuaComment) => {
+    const isOwnComment = !!(authUser && comment.user_id && comment.user_id === authUser.id);
+    if (isOwnComment) {
+      Alert.alert(
+        'Yorumu Sil',
+        'Bu yorumu kalıcı olarak silmek istiyor musunuz?',
+        [
+          { text: 'Vazgeç', style: 'cancel' },
+          {
+            text: 'Sil',
+            style: 'destructive',
+            onPress: async () => {
+              try {
+                await deleteDuaComment(comment.id);
+                setComments((prev) => prev.filter((c) => c.id !== comment.id));
+              } catch (err) {
+                const msg = err instanceof Error ? err.message : 'Yorum silinemedi.';
+                Alert.alert('Hata', msg);
+              }
+            },
+          },
+        ]
+      );
+      return;
+    }
+
     Alert.alert(
       'Yorum Seçenekleri',
       `${comment.author_name} kullanıcısının yorumu için işlem seçin:`,
@@ -732,6 +759,30 @@ export default function DuaScreen() {
     Alert.alert('Paylaşım Gizlendi', 'Bu anonim paylaşım akışınızdan gizlendi.');
   };
 
+  const handleDeleteOwnPost = (post: DuaPost) => {
+    setMenuPost(null);
+    Alert.alert(
+      'Paylaşımı Sil',
+      'Bu dua paylaşımını kalıcı olarak silmek istiyor musunuz?',
+      [
+        { text: 'Vazgeç', style: 'cancel' },
+        {
+          text: 'Sil',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await deleteDuaPost(post.id);
+              setPosts((prev) => prev.filter((p) => p.id !== post.id));
+            } catch (err) {
+              const msg = err instanceof Error ? err.message : 'Paylaşım silinemedi.';
+              Alert.alert('Hata', msg);
+            }
+          },
+        },
+      ]
+    );
+  };
+
   const handleOpenReport = (post: DuaPost) => {
     setMenuPost(null);
     setReportReason(REPORT_REASONS[0]);
@@ -889,46 +940,58 @@ export default function DuaScreen() {
         >
           <View style={[styles.sheetCard, { backgroundColor: C.card, paddingBottom: insets.bottom + 16 }]}>
             <Text style={[styles.sheetTitle, { color: C.text }]}>Paylaşım Seçenekleri</Text>
-            <TouchableOpacity
-              style={[styles.sheetAction, { borderColor: C.border }]}
-              onPress={() => menuPost && handleOpenReport(menuPost)}
-            >
-              <Ionicons name="flag-outline" size={20} color={C.warning} />
-              <Text style={[styles.sheetActionText, { color: C.text }]}>Paylaşımı Şikâyet Et</Text>
-            </TouchableOpacity>
-            {menuPost && !menuPost.is_anonymous ? (
+            {menuPost && authUser && menuPost.user_id === authUser.id ? (
               <TouchableOpacity
                 style={[styles.sheetAction, { borderColor: C.border }]}
-                onPress={() => {
-                  const target = menuPost;
-                  setMenuPost(null);
-                  Alert.alert(
-                    'Kullanıcıyı Engelle',
-                    `${target.author_name} engellensin mi? Paylaşımları ve yorumları artık görünmeyecek.`,
-                    [
-                      { text: 'Vazgeç', style: 'cancel' },
-                      {
-                        text: 'Engelle',
-                        style: 'destructive',
-                        onPress: () => handleBlockAuthor(target.author_name),
-                      },
-                    ]
-                  );
-                }}
+                onPress={() => handleDeleteOwnPost(menuPost)}
               >
-                <Ionicons name="ban-outline" size={20} color={C.error} />
-                <Text style={[styles.sheetActionText, { color: C.error }]}>
-                  {menuPost.author_name} Kullanıcısını Engelle
-                </Text>
+                <Ionicons name="trash-outline" size={20} color={C.error} />
+                <Text style={[styles.sheetActionText, { color: C.error }]}>Paylaşımı Sil</Text>
               </TouchableOpacity>
             ) : (
-              <TouchableOpacity
-                style={[styles.sheetAction, { borderColor: C.border }]}
-                onPress={() => menuPost && handleHideAnonymousPost(menuPost)}
-              >
-                <Ionicons name="eye-off-outline" size={20} color={C.error} />
-                <Text style={[styles.sheetActionText, { color: C.error }]}>Bu Paylaşımı Gizle</Text>
-              </TouchableOpacity>
+              <>
+                <TouchableOpacity
+                  style={[styles.sheetAction, { borderColor: C.border }]}
+                  onPress={() => menuPost && handleOpenReport(menuPost)}
+                >
+                  <Ionicons name="flag-outline" size={20} color={C.warning} />
+                  <Text style={[styles.sheetActionText, { color: C.text }]}>Paylaşımı Şikâyet Et</Text>
+                </TouchableOpacity>
+                {menuPost && !menuPost.is_anonymous ? (
+                  <TouchableOpacity
+                    style={[styles.sheetAction, { borderColor: C.border }]}
+                    onPress={() => {
+                      const target = menuPost;
+                      setMenuPost(null);
+                      Alert.alert(
+                        'Kullanıcıyı Engelle',
+                        `${target.author_name} engellensin mi? Paylaşımları ve yorumları artık görünmeyecek.`,
+                        [
+                          { text: 'Vazgeç', style: 'cancel' },
+                          {
+                            text: 'Engelle',
+                            style: 'destructive',
+                            onPress: () => handleBlockAuthor(target.author_name),
+                          },
+                        ]
+                      );
+                    }}
+                  >
+                    <Ionicons name="ban-outline" size={20} color={C.error} />
+                    <Text style={[styles.sheetActionText, { color: C.error }]}>
+                      {menuPost.author_name} Kullanıcısını Engelle
+                    </Text>
+                  </TouchableOpacity>
+                ) : (
+                  <TouchableOpacity
+                    style={[styles.sheetAction, { borderColor: C.border }]}
+                    onPress={() => menuPost && handleHideAnonymousPost(menuPost)}
+                  >
+                    <Ionicons name="eye-off-outline" size={20} color={C.error} />
+                    <Text style={[styles.sheetActionText, { color: C.error }]}>Bu Paylaşımı Gizle</Text>
+                  </TouchableOpacity>
+                )}
+              </>
             )}
             <TouchableOpacity
               style={[styles.sheetCancelBtn, { backgroundColor: C.background }]}

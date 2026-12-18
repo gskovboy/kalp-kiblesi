@@ -17,6 +17,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Shadow } from '@/constants/theme';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useSupporter } from '@/contexts/SupporterContext';
@@ -24,8 +25,17 @@ import { GeminiService, GeminiServiceError, ChatMessage } from '@/services/gemin
 import { useRewardedAd } from '@/components/ads/RewardedAd';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
-const FREE_MSG_LIMIT = 5;      // free messages per session
+const FREE_MSG_LIMIT = 5;      // free messages per day
 const REWARDED_MSG_BONUS = 3;  // extra messages after watching a rewarded ad
+const AI_USAGE_STORAGE_KEY = '@kalpkiblesi_ai_usage_v1';
+
+function getTodayDateKey(): string {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
 
 // ── Types ────────────────────────────────────────────────────────────────────
 interface Message {
@@ -117,7 +127,7 @@ function MessageLimitModal({
           <Text style={limitStyles.emoji}>🕌</Text>
           <Text style={[limitStyles.title, { color: C.text }]}>Mesaj Limitine Ulaştınız</Text>
           <Text style={[limitStyles.subtitle, { color: C.textMuted }]}>
-            Ücretsiz kullanımda oturum başına {FREE_MSG_LIMIT} mesaj hakkınız bulunmaktadır.
+            Ücretsiz kullanımda günlük {FREE_MSG_LIMIT} mesaj hakkınız bulunmaktadır.
           </Text>
 
           <TouchableOpacity
@@ -173,6 +183,38 @@ export default function HaciAIScreen() {
   const [isGenerating, setIsGenerating] = useState(false);
   const listRef = useRef<FlatList>(null);
 
+  const persistDailyUsage = useCallback(async (count: number, bonus: number) => {
+    try {
+      await AsyncStorage.setItem(
+        AI_USAGE_STORAGE_KEY,
+        JSON.stringify({ date: getTodayDateKey(), count, bonus })
+      );
+    } catch {
+      // Ignore storage write errors
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    AsyncStorage.getItem(AI_USAGE_STORAGE_KEY)
+      .then((raw) => {
+        if (!active || !raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed?.date === getTodayDateKey()) {
+          if (typeof parsed.count === 'number' && parsed.count >= 0) {
+            setUserMessageCount(parsed.count);
+          }
+          if (typeof parsed.bonus === 'number' && parsed.bonus >= 0) {
+            setBonusMessages(parsed.bonus);
+          }
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
   // Scroll to end when messages change
   useEffect(() => {
     setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 100);
@@ -207,7 +249,11 @@ export default function HaciAIScreen() {
 
     // Increment user message count for free users
     if (!isSupporter) {
-      setUserMessageCount((prev) => prev + 1);
+      setUserMessageCount((prev) => {
+        const next = prev + 1;
+        persistDailyUsage(next, bonusMessages);
+        return next;
+      });
     }
 
     const userMsg: Message = {
@@ -260,7 +306,11 @@ export default function HaciAIScreen() {
       }
       // Refund the message credit since no answer was delivered
       if (!isSupporter) {
-        setUserMessageCount((prev) => Math.max(0, prev - 1));
+        setUserMessageCount((prev) => {
+          const next = Math.max(0, prev - 1);
+          persistDailyUsage(next, bonusMessages);
+          return next;
+        });
       }
       Alert.alert('Hata', message);
     } finally {
@@ -269,7 +319,11 @@ export default function HaciAIScreen() {
   };
 
   const handleRewardedAdGranted = () => {
-    setBonusMessages((prev) => prev + REWARDED_MSG_BONUS);
+    setBonusMessages((prev) => {
+      const next = prev + REWARDED_MSG_BONUS;
+      persistDailyUsage(userMessageCount, next);
+      return next;
+    });
     Alert.alert('🎁 Kazandınız!', `${REWARDED_MSG_BONUS} mesaj hakkı eklendi.`, [{ text: 'Harika!' }]);
   };
 
@@ -440,6 +494,7 @@ export default function HaciAIScreen() {
             placeholder={remaining === 0 && !isSupporter ? 'Mesaj limitine ulaştınız...' : 'İslami sorunuzu yazın...'}
             placeholderTextColor={C.textMuted}
             multiline
+            maxLength={1200}
             editable={!isGenerating && (isSupporter || remaining > 0)}
             returnKeyType="default"
           />

@@ -43,8 +43,12 @@ const HIDDEN_COMMENTS_KEY = '@kalpkiblesi_hidden_comments';
 // Types
 // ============================================================
 
+export const MAX_DUA_TEXT_LENGTH = 500;
+export const MAX_AUTHOR_NAME_LENGTH = 60;
+
 export interface DuaPost {
   id: string;
+  user_id?: string | null;
   content: string;
   author_name: string;
   is_anonymous: boolean;
@@ -56,6 +60,7 @@ export interface DuaPost {
 export interface DuaComment {
   id: string;
   post_id: string;
+  user_id?: string | null;
   content: string;
   author_name: string;
   created_at: string;
@@ -127,9 +132,18 @@ export async function createDuaPost(input: CreatePostInput): Promise<DuaPost> {
   if (!isSupabaseConfigured) throw new Error('Supabase bağlantısı yapılandırılmadı.');
   await requireAuthenticatedSession();
 
+  const trimmedContent = input.content.trim();
+  const trimmedAuthor = input.author_name.trim();
+  if (!trimmedContent || trimmedContent.length > MAX_DUA_TEXT_LENGTH) {
+    throw new Error(`Dua metni 1 ile ${MAX_DUA_TEXT_LENGTH} karakter arasında olmalıdır.`);
+  }
+  if (!trimmedAuthor || trimmedAuthor.length > MAX_AUTHOR_NAME_LENGTH) {
+    throw new Error(`Adınız 1 ile ${MAX_AUTHOR_NAME_LENGTH} karakter arasında olmalıdır.`);
+  }
+
   const moderation = validateDuaText(
-    input.content,
-    input.is_anonymous ? undefined : input.author_name
+    trimmedContent,
+    input.is_anonymous ? undefined : trimmedAuthor
   );
   if (moderation.hasProfanity) {
     throw new ProfanityError(
@@ -139,8 +153,8 @@ export async function createDuaPost(input: CreatePostInput): Promise<DuaPost> {
   }
 
   const basePayload = {
-    content: input.content.trim(),
-    author_name: input.author_name.trim(),
+    content: trimmedContent,
+    author_name: trimmedAuthor,
     is_anonymous: input.is_anonymous ?? false,
     amin_count: 0,
   };
@@ -195,21 +209,22 @@ export async function incrementAminCount(postId: string): Promise<number> {
   if (!isSupabaseConfigured) return 0;
   const { data, error } = await supabase.rpc('increment_amin_count', { post_id: postId });
   if (error) {
-    const { data: post, error: fetchError } = await supabase
-      .from('dua_posts')
-      .select('amin_count')
-      .eq('id', postId)
-      .single();
-    if (fetchError) throw new Error(`Failed to fetch post: ${fetchError.message}`);
-    const newCount = (post.amin_count ?? 0) + 1;
-    const { error: updateError } = await supabase
-      .from('dua_posts')
-      .update({ amin_count: newCount })
-      .eq('id', postId);
-    if (updateError) throw new Error(`Failed to increment amin: ${updateError.message}`);
-    return newCount;
+    throw new Error(`Amin sayısı güncellenemedi: ${error.message}`);
   }
   return data as number;
+}
+
+export async function deleteDuaPost(postId: string): Promise<void> {
+  if (!isSupabaseConfigured) throw new Error('Supabase bağlantısı yapılandırılmadı.');
+  const user = await requireAuthenticatedSession();
+  const { error } = await supabase
+    .from('dua_posts')
+    .delete()
+    .eq('id', postId)
+    .eq('user_id', user.id);
+  if (error) {
+    throw new Error(`Paylaşım silinemedi: ${error.message}`);
+  }
 }
 
 // ============================================================
@@ -231,7 +246,16 @@ export async function createDuaComment(input: CreateCommentInput): Promise<DuaCo
   if (!isSupabaseConfigured) throw new Error('Supabase bağlantısı yapılandırılmadı.');
   await requireAuthenticatedSession();
 
-  const moderation = validateDuaText(input.content, input.author_name);
+  const trimmedContent = input.content.trim();
+  const trimmedAuthor = input.author_name.trim();
+  if (!trimmedContent || trimmedContent.length > MAX_DUA_TEXT_LENGTH) {
+    throw new Error(`Yorum 1 ile ${MAX_DUA_TEXT_LENGTH} karakter arasında olmalıdır.`);
+  }
+  if (!trimmedAuthor || trimmedAuthor.length > MAX_AUTHOR_NAME_LENGTH) {
+    throw new Error(`Adınız 1 ile ${MAX_AUTHOR_NAME_LENGTH} karakter arasında olmalıdır.`);
+  }
+
+  const moderation = validateDuaText(trimmedContent, trimmedAuthor);
   if (moderation.hasProfanity) {
     throw new ProfanityError(
       moderation.reason ??
@@ -243,8 +267,8 @@ export async function createDuaComment(input: CreateCommentInput): Promise<DuaCo
     .from('dua_comments')
     .insert({
       post_id: input.post_id,
-      content: input.content.trim(),
-      author_name: input.author_name.trim(),
+      content: trimmedContent,
+      author_name: trimmedAuthor,
     })
     .select()
     .single();
@@ -257,6 +281,19 @@ export async function createDuaComment(input: CreateCommentInput): Promise<DuaCo
     throw new Error(`Yorum gönderilemedi: ${error.message}`);
   }
   return data;
+}
+
+export async function deleteDuaComment(commentId: string): Promise<void> {
+  if (!isSupabaseConfigured) throw new Error('Supabase bağlantısı yapılandırılmadı.');
+  const user = await requireAuthenticatedSession();
+  const { error } = await supabase
+    .from('dua_comments')
+    .delete()
+    .eq('id', commentId)
+    .eq('user_id', user.id);
+  if (error) {
+    throw new Error(`Yorum silinemedi: ${error.message}`);
+  }
 }
 
 // ============================================================

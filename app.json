@@ -14,7 +14,7 @@
     },
     "android": {
       "package": "com.kalpkiblesi.namaz",
-      "versionCode": 5,
+      "versionCode": 6,
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#0B3D30"
@@ -61,7 +61,8 @@
           "androidAppId": "ca-app-pub-0674490989384857~8325232946",
           "iosAppId": "ca-app-pub-3940256099942544~1458002511"
         }
-      ]
+      ],
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true,
