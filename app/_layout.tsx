@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
+import { AppState } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -8,11 +9,13 @@ import { SupporterProvider } from '@/contexts/SupporterContext';
 import {
   initializeNotifications,
   setupDhikrNotificationResponseHandler,
+  syncNotificationsWithSavedSettings,
 } from '@/lib/notifications';
 import { initializeAds } from '@/components/ads/initializeAds';
 
 function AppStack() {
   const { isDark } = useTheme();
+  const appStateRef = useRef(AppState.currentState);
 
   useEffect(() => {
     // Initialize notification system (categories, channels) and AdMob SDK
@@ -22,8 +25,18 @@ function AppStack() {
     // Set up interactive notification response handler for dhikr actions
     const subscription = setupDhikrNotificationResponseHandler();
 
+    // Re-sync 7-day prayer notifications when app returns to foreground
+    const appStateSubscription = AppState.addEventListener('change', (nextState) => {
+      const prevState = appStateRef.current;
+      appStateRef.current = nextState;
+      if (prevState.match(/inactive|background/) && nextState === 'active') {
+        syncNotificationsWithSavedSettings({ requestPermission: false });
+      }
+    });
+
     return () => {
       subscription.remove();
+      appStateSubscription.remove();
     };
   }, []);
 

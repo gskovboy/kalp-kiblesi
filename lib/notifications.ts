@@ -6,6 +6,7 @@ import { fetchUpcomingPrayerTimes } from './prayerTimes';
 import { QURAN_VERSES } from '@/constants/islamicData';
 
 const DHIKR_NOTIFICATION_KEY = '@nuryolu_dhikr_notification_enabled';
+const NOTIFICATION_PROMPTED_KEY = '@nuryolu_notif_permission_prompted';
 const SETTINGS_KEY = '@nuryolu_settings';
 const SETTINGS_KEY_OLD = '@islamimate_settings';
 const DHIKR_CATEGORY_ID = 'dhikr_session';
@@ -247,6 +248,7 @@ export async function scheduleAzanNotifications(requestPermission = false): Prom
       { key: 'Yatsi', title: '\u{1F303} Yats\u0131 Namaz\u0131 Vakti', getTime: (t: (typeof upcoming)[number]['times']) => t.Yatsi },
     ];
 
+    let scheduledCount = 0;
     for (const day of upcoming) {
       for (const spec of prayerSpecs) {
         const timeStr = spec.getTime(day.times);
@@ -269,28 +271,75 @@ export async function scheduleAzanNotifications(requestPermission = false): Prom
                   ? 'yats\u0131'
                   : 'sabah';
 
-        await Notifications.scheduleNotificationAsync({
-          content: {
-            title: spec.title,
-            body: `${day.times.city} i\u00E7in ${displayName} ezan\u0131 okunuyor (${timeStr}). Haydi namaza!`,
-            sound: 'default',
-            data: { type: 'azan_reminder', prayer: spec.key, city: day.times.city },
-            ...(Platform.OS === 'android' && {
-              priority: Notifications.AndroidNotificationPriority.HIGH,
-            }),
-          },
-          trigger: {
-            type: Notifications.SchedulableTriggerInputTypes.DATE,
-            date: fireDate,
-            channelId: 'prayer',
-          },
-        });
+        try {
+          await Notifications.scheduleNotificationAsync({
+            content: {
+              title: spec.title,
+              body: `${day.times.city} i\u00E7in ${displayName} ezan\u0131 okunuyor (${timeStr}). Haydi namaza!`,
+              sound: 'default',
+              data: { type: 'azan_reminder', prayer: spec.key, city: day.times.city },
+              ...(Platform.OS === 'android' && {
+                priority: Notifications.AndroidNotificationPriority.MAX,
+              }),
+            },
+            trigger: {
+              type: Notifications.SchedulableTriggerInputTypes.DATE,
+              date: fireDate,
+              channelId: 'prayer',
+            },
+          });
+          scheduledCount++;
+        } catch (err) {
+          console.warn(`Failed to schedule ${spec.key} notification:`, err);
+        }
       }
     }
 
-    return true;
+    return scheduledCount > 0;
   } catch (error) {
     console.warn('Failed to schedule azan notifications:', error);
+    return false;
+  }
+}
+
+export async function getScheduledAzanCount(): Promise<number> {
+  try {
+    const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+    return scheduled.filter((item) => {
+      const data = item.content.data as { type?: string } | undefined;
+      return data?.type === 'azan_reminder';
+    }).length;
+  } catch {
+    return 0;
+  }
+}
+
+export async function sendTestAzanNotification(): Promise<boolean> {
+  try {
+    await ensureNotificationChannels();
+    const hasPermission = await requestNotificationPermissions();
+    if (!hasPermission) return false;
+
+    await Notifications.scheduleNotificationAsync({
+      content: {
+        title: '\u{1F54C} Ezan Bildirim Testi',
+        body: 'Bildirimler aktif! Namaz vakitlerinde ezan hat\u0131rlatmalar\u0131n\u0131z zaman\u0131nda gelecek.',
+        sound: 'default',
+        data: { type: 'azan_test' },
+        ...(Platform.OS === 'android' && {
+          priority: Notifications.AndroidNotificationPriority.MAX,
+        }),
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+        seconds: 3,
+        repeats: false,
+        channelId: 'prayer',
+      },
+    });
+    return true;
+  } catch (error) {
+    console.warn('Failed to schedule test azan notification:', error);
     return false;
   }
 }
@@ -514,39 +563,83 @@ export async function isDhikrReminderEnabled(): Promise<boolean> {
   }
 }
 
+export async function ensureNotificationChannels(): Promise<void> {
+  if (Platform.OS !== 'android') return;
+
+  await Notifications.setNotificationChannelAsync('dhikr', {
+    name: 'Zikir Bildirimleri',
+    importance: Notifications.AndroidImportance.HIGH,
+    sound: 'default',
+    enableVibrate: true,
+    vibrationPattern: [0, 100, 50, 100],
+    lightColor: '#1B6B4A',
+    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+    description: 'Zikir hat\u0131rlatmalar\u0131 ve h\u0131zl\u0131 zikir bildirimleri',
+  });
+
+  await Notifications.setNotificationChannelAsync('prayer', {
+    name: 'Ezan ve Namaz Vakitleri',
+    importance: Notifications.AndroidImportance.MAX,
+    sound: 'default',
+    enableVibrate: true,
+    vibrationPattern: [0, 200, 100, 200],
+    lightColor: '#C9A84C',
+    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+    description: 'G\u00FCnl\u00FCk namaz vakti ve ezan bildirimleri',
+  });
+
+  await Notifications.setNotificationChannelAsync('reminders', {
+    name: 'Cuma ve G\u00FCnl\u00FCk Ayet',
+    importance: Notifications.AndroidImportance.DEFAULT,
+    sound: 'default',
+    lightColor: '#1B6B4A',
+    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
+    description: 'Cuma hat\u0131rlat\u0131c\u0131s\u0131 ve g\u00FCnl\u00FCk ayet bildirimleri',
+  });
+}
+
 /**
- * Initialize the notification system (channels, categories, and sync if permitted)
+ * Initialize the notification system (channels, categories, first-launch permission prompt, and sync)
  */
 export async function initializeNotifications(): Promise<void> {
   try {
     await registerDhikrNotificationCategory();
+    await ensureNotificationChannels();
 
-    if (Platform.OS === 'android') {
-      await Notifications.setNotificationChannelAsync('dhikr', {
-        name: 'Zikir Bildirimleri',
-        importance: Notifications.AndroidImportance.HIGH,
-        vibrationPattern: [0, 100, 50, 100],
-        lightColor: '#1B6B4A',
-        description: 'Zikir hat\u0131rlatmalar\u0131 ve h\u0131zl\u0131 zikir bildirimleri',
-      });
-
-      await Notifications.setNotificationChannelAsync('prayer', {
-        name: 'Ezan ve Namaz Vakitleri',
-        importance: Notifications.AndroidImportance.HIGH,
-        vibrationPattern: [0, 200, 100, 200],
-        lightColor: '#C9A84C',
-        description: 'G\u00FCnl\u00FCk namaz vakti ve ezan bildirimleri',
-      });
-
-      await Notifications.setNotificationChannelAsync('reminders', {
-        name: 'Cuma ve G\u00FCnl\u00FCk Ayet',
-        importance: Notifications.AndroidImportance.DEFAULT,
-        lightColor: '#1B6B4A',
-        description: 'Cuma hat\u0131rlat\u0131c\u0131s\u0131 ve g\u00FCnl\u00FCk ayet bildirimleri',
-      });
+    // On Android 13+, POST_NOTIFICATIONS is denied by default on fresh installs.
+    // Prompt automatically once on first launch if reminders/azan are enabled.
+    let shouldRequestPermission = false;
+    try {
+      const perm = await Notifications.getPermissionsAsync();
+      if (perm.status !== 'granted' && perm.canAskAgain) {
+        const alreadyPrompted = await AsyncStorage.getItem(NOTIFICATION_PROMPTED_KEY);
+        if (alreadyPrompted !== 'true') {
+          let wantsNotifications = true;
+          let val = await AsyncStorage.getItem(SETTINGS_KEY);
+          if (!val) val = await AsyncStorage.getItem(SETTINGS_KEY_OLD);
+          if (val) {
+            try {
+              const saved = JSON.parse(val);
+              wantsNotifications =
+                saved.azanNotification !== false ||
+                saved.fridayReminder !== false ||
+                saved.dailyVerseNotification !== false ||
+                saved.dhikrReminder === true;
+            } catch {
+              wantsNotifications = true;
+            }
+          }
+          if (wantsNotifications) {
+            shouldRequestPermission = true;
+            await AsyncStorage.setItem(NOTIFICATION_PROMPTED_KEY, 'true');
+          }
+        }
+      }
+    } catch {
+      // Fall back to non-prompting sync
     }
 
-    await syncNotificationsWithSavedSettings({ requestPermission: false });
+    await syncNotificationsWithSavedSettings({ requestPermission: shouldRequestPermission });
   } catch {
     // Silent fail
   }

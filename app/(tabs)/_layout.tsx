@@ -1,18 +1,8 @@
 import { Tabs } from 'expo-router';
-import { View, Text, StyleSheet } from 'react-native';
+import { Text, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/contexts/ThemeContext';
-
-function TabIcon({ name, label, focused }: { name: keyof typeof Ionicons.glyphMap; label: string; focused: boolean }) {
-  const { C } = useTheme();
-  return (
-    <View style={styles.tabItem}>
-      <Ionicons name={name} size={24} color={focused ? C.primary : C.textMuted} />
-      <Text style={[styles.tabLabel, { color: focused ? C.primary : C.textMuted }, focused && styles.tabLabelActive]}>{label}</Text>
-    </View>
-  );
-}
 
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
@@ -22,39 +12,67 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
+        tabBarActiveTintColor: C.primary,
+        tabBarInactiveTintColor: C.textMuted,
+        tabBarAllowFontScaling: false,
         tabBarStyle: {
           backgroundColor: C.card,
           borderTopColor: C.border,
           borderTopWidth: 1,
-          height: 60 + insets.bottom,
-          paddingBottom: insets.bottom,
-          paddingTop: 8,
+          height: 64 + insets.bottom,
+          paddingBottom: insets.bottom + 6,
+          paddingTop: 6,
         },
-        tabBarShowLabel: false,
+        tabBarLabel: ({ focused, color, children }) => (
+          <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.85}
+            style={[
+              styles.tabLabel,
+              { color },
+              focused && styles.tabLabelActive,
+            ]}
+          >
+            {children}
+          </Text>
+        ),
       }}
     >
       <Tabs.Screen
         name="index"
         options={{
-          tabBarIcon: ({ focused }) => <TabIcon name={focused ? 'home' : 'home-outline'} label="Ana Sayfa" focused={focused} />,
+          title: 'Ana Sayfa',
+          tabBarIcon: ({ focused, color }) => (
+            <Ionicons name={focused ? 'home' : 'home-outline'} size={23} color={color} />
+          ),
         }}
       />
       <Tabs.Screen
         name="tools"
         options={{
-          tabBarIcon: ({ focused }) => <TabIcon name={focused ? 'grid' : 'grid-outline'} label="Araçlar" focused={focused} />,
+          title: 'Araçlar',
+          tabBarIcon: ({ focused, color }) => (
+            <Ionicons name={focused ? 'grid' : 'grid-outline'} size={23} color={color} />
+          ),
         }}
       />
       <Tabs.Screen
         name="dua"
         options={{
-          tabBarIcon: ({ focused }) => <TabIcon name={focused ? 'people' : 'people-outline'} label="Dua" focused={focused} />,
+          title: 'Dua',
+          tabBarIcon: ({ focused, color }) => (
+            <Ionicons name={focused ? 'people' : 'people-outline'} size={23} color={color} />
+          ),
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
-          tabBarIcon: ({ focused }) => <TabIcon name={focused ? 'person' : 'person-outline'} label="Profil" focused={focused} />,
+          title: 'Profil',
+          tabBarIcon: ({ focused, color }) => (
+            <Ionicons name={focused ? 'person' : 'person-outline'} size={23} color={color} />
+          ),
         }}
       />
     </Tabs>
@@ -62,16 +80,15 @@ export default function TabsLayout() {
 }
 
 const styles = StyleSheet.create({
-  tabItem: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 2,
-  },
   tabLabel: {
-    fontSize: 10,
+    fontSize: 11,
+    lineHeight: 14,
     fontWeight: '500',
+    textAlign: 'center',
+    marginTop: 1,
+    includeFontPadding: false,
   },
   tabLabelActive: {
-    fontWeight: '600',
+    fontWeight: '700',
   },
 });

@@ -9,6 +9,7 @@ import {
   TextInput,
   Alert,
   ActivityIndicator,
+  Linking,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
@@ -31,6 +32,8 @@ import {
   scheduleDailyVerseNotifications,
   cancelDailyVerseNotifications,
   syncNotificationsWithSavedSettings,
+  getScheduledAzanCount,
+  sendTestAzanNotification,
 } from '@/lib/notifications';
 import {
   getCurrentAuthUser,
@@ -82,9 +85,22 @@ export default function SettingsScreen() {
   const [editingCity, setEditingCity] = useState(false);
   const [isPurchasing, setIsPurchasing] = useState(false);
   const [notificationPermGranted, setNotificationPermGranted] = useState(true);
+  const [scheduledAzanCount, setScheduledAzanCount] = useState<number | null>(null);
   const [authUser, setAuthUser] = useState<AuthUserSummary | null>(null);
   const [blockedAuthors, setBlockedAuthors] = useState<BlockedAuthor[]>([]);
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+
+  const refreshNotificationStatus = useCallback(async () => {
+    const granted = await hasNotificationPermission();
+    setNotificationPermGranted(granted);
+    if (granted) {
+      await syncNotificationsWithSavedSettings({ requestPermission: false });
+      const count = await getScheduledAzanCount();
+      setScheduledAzanCount(count);
+    } else {
+      setScheduledAzanCount(0);
+    }
+  }, []);
 
   const refreshAccountAndModeration = useCallback(() => {
     getCurrentAuthUser().then(setAuthUser);
@@ -96,14 +112,15 @@ export default function SettingsScreen() {
     isDhikrReminderEnabled().then((enabled) => {
       setSettings((prev) => ({ ...prev, dhikrReminder: enabled }));
     });
-    hasNotificationPermission().then(setNotificationPermGranted);
+    refreshNotificationStatus();
     refreshAccountAndModeration();
-  }, [refreshAccountAndModeration]);
+  }, [refreshAccountAndModeration, refreshNotificationStatus]);
 
   useFocusEffect(
     useCallback(() => {
+      refreshNotificationStatus();
       refreshAccountAndModeration();
-    }, [refreshAccountAndModeration])
+    }, [refreshAccountAndModeration, refreshNotificationStatus])
   );
 
   const loadSettings = async () => {
@@ -129,18 +146,50 @@ export default function SettingsScreen() {
     await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(newSettings));
   };
 
+  const openSystemNotificationSettings = () => {
+    Linking.openSettings().catch(() => {
+      Alert.alert('Bilgi', 'Lütfen cihaz Ayarlar > Uygulamalar > Kalp Kıblesi bölümünden bildirimlere izin verin.');
+    });
+  };
+
   const handleGrantNotificationPermission = async () => {
     const granted = await requestNotificationPermissions();
     setNotificationPermGranted(granted);
     if (!granted) {
       Alert.alert(
         'Bildirim İzni Gerekli',
-        'Ezan vakti ve hatırlatıcı bildirimleri için cihaz ayarlarından bildirim izni verin.'
+        'Ezan bildirimlerinin gelmesi için cihaz ayarlarından Bildirimler ve Alarmlar/Hatırlatıcılar izinlerini açın.',
+        [
+          { text: 'Vazgeç', style: 'cancel' },
+          { text: 'Ayarları Aç', onPress: openSystemNotificationSettings },
+        ]
       );
       return;
     }
     await syncNotificationsWithSavedSettings({ requestPermission: false });
+    const count = await getScheduledAzanCount();
+    setScheduledAzanCount(count);
     Alert.alert('Bildirimler Aktif', 'Seçili tüm bildirimleriniz zamanlandı.');
+  };
+
+  const handleTestAzanNotification = async () => {
+    const ok = await sendTestAzanNotification();
+    if (!ok) {
+      setNotificationPermGranted(false);
+      Alert.alert(
+        'Bildirim İzni Gerekli',
+        'Test bildirimi için cihaz ayarlarından bildirim izni verin.',
+        [
+          { text: 'Vazgeç', style: 'cancel' },
+          { text: 'Ayarları Aç', onPress: openSystemNotificationSettings },
+        ]
+      );
+      return;
+    }
+    Alert.alert(
+      'Test Bildirimi Gönderildi',
+      '3 saniye içinde bir test ezan bildirimi gelecektir. Gelmiyorsa cihaz ayarlarından pil tasarrufunu ve bildirim/alarm izinlerini kontrol edin.'
+    );
   };
 
   const handleAutoLocationChange = async (enabled: boolean) => {
@@ -154,6 +203,7 @@ export default function SettingsScreen() {
     await updateSetting('autoLocation', enabled);
     if (settings.azanNotification && notificationPermGranted) {
       await scheduleAzanNotifications(false);
+      setScheduledAzanCount(await getScheduledAzanCount());
     }
   };
 
@@ -161,6 +211,7 @@ export default function SettingsScreen() {
     await updateSetting('city', city);
     if (settings.azanNotification && notificationPermGranted) {
       await scheduleAzanNotifications(false);
+      setScheduledAzanCount(await getScheduledAzanCount());
     }
   };
 
@@ -473,7 +524,11 @@ export default function SettingsScreen() {
             <View style={s.settingRow}>
               <View style={s.settingInfo}>
                 <Text style={s.settingLabel}>Ezan Bildirimi</Text>
-                <Text style={s.settingSubtitle}>Her namaz vakti bildir (5 vakit)</Text>
+                <Text style={s.settingSubtitle}>
+                  {settings.azanNotification && notificationPermGranted && scheduledAzanCount !== null
+                    ? `Her namaz vakti bildir (5 vakit · ${scheduledAzanCount} vakit zamanlandı)`
+                    : 'Her namaz vakti bildir (5 vakit)'}
+                </Text>
               </View>
               <Switch
                 value={settings.azanNotification}
@@ -482,20 +537,70 @@ export default function SettingsScreen() {
                     const hasPermission = await requestNotificationPermissions();
                     setNotificationPermGranted(hasPermission);
                     if (!hasPermission) {
-                      Alert.alert('Bildirim İzni', 'Ezan bildirimleri için bildirim izni gereklidir.');
+                      Alert.alert(
+                        'Bildirim İzni',
+                        'Ezan bildirimleri için bildirim izni gereklidir.',
+                        [
+                          { text: 'Vazgeç', style: 'cancel' },
+                          { text: 'Ayarları Aç', onPress: openSystemNotificationSettings },
+                        ]
+                      );
                       return;
                     }
                     await updateSetting('azanNotification', true);
                     await scheduleAzanNotifications(false);
+                    setScheduledAzanCount(await getScheduledAzanCount());
                   } else {
                     await updateSetting('azanNotification', false);
                     await cancelAzanNotifications();
+                    setScheduledAzanCount(0);
                   }
                 }}
                 trackColor={{ false: C.border, true: C.primary }}
                 thumbColor="#fff"
               />
             </View>
+            {settings.azanNotification && (
+              <>
+                <View style={s.divider} />
+                <View style={s.settingRow}>
+                  <View style={s.settingInfo}>
+                    <Text style={s.settingLabel}>Bildirim Testi & Sistem Ayarı</Text>
+                    <Text style={s.settingSubtitle}>
+                      Gecikme yaşarsanız cihazda Alarm & Pil iznini açın
+                    </Text>
+                  </View>
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <TouchableOpacity
+                      onPress={handleTestAzanNotification}
+                      style={{
+                        backgroundColor: C.green50,
+                        borderColor: C.primary,
+                        borderWidth: 1,
+                        paddingHorizontal: 10,
+                        paddingVertical: 6,
+                        borderRadius: 8,
+                      }}
+                    >
+                      <Text style={{ color: C.primary, fontSize: 12, fontWeight: '700' }}>Test Et</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={openSystemNotificationSettings}
+                      style={{
+                        backgroundColor: C.background,
+                        borderColor: C.border,
+                        borderWidth: 1,
+                        paddingHorizontal: 10,
+                        paddingVertical: 6,
+                        borderRadius: 8,
+                      }}
+                    >
+                      <Text style={{ color: C.textLight, fontSize: 12, fontWeight: '600' }}>Ayarlar</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </>
+            )}
             <View style={s.divider} />
             <View style={s.settingRow}>
               <View style={s.settingInfo}>

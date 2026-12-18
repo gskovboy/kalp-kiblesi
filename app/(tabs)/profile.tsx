@@ -13,6 +13,7 @@ import {
   Platform,
   Dimensions,
   Alert,
+  StatusBar,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
@@ -382,6 +383,8 @@ function EditProfileModal({
     onCityChange(selectedCity);
   };
 
+  const topInset = Platform.OS === 'android' ? Math.max(insets.top, StatusBar.currentHeight ?? 0) : 0;
+
   return (
     <Modal
       visible={visible}
@@ -393,16 +396,21 @@ function EditProfileModal({
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <View style={[styles.modalContainer, { backgroundColor: C.background }]}>
+        <View style={[styles.modalContainer, { backgroundColor: C.background, paddingTop: topInset }]}>
           {/* Modal Header */}
           <View style={[styles.modalHeader, { borderBottomColor: C.border }]}>
-            <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+            <TouchableOpacity
+              onPress={onClose}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+              style={{ width: 40, height: 36, justifyContent: 'center', alignItems: 'flex-start' }}
+            >
               <Ionicons name="close" size={24} color={C.text} />
             </TouchableOpacity>
             <Text style={[styles.modalTitle, { color: C.text }]}>Profili Düzenle</Text>
             <TouchableOpacity
               style={[styles.modalSaveBtn, { backgroundColor: C.primary }]}
               onPress={handleSave}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
               <Text style={styles.modalSaveBtnText}>Kaydet</Text>
             </TouchableOpacity>

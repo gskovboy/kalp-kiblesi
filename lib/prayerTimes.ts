@@ -144,7 +144,10 @@ async function resolveSavedLocation(): Promise<ResolvedUserLocation> {
         const lastKnown = await Location.getLastKnownPositionAsync();
         const loc =
           lastKnown ||
-          (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
+          (await Promise.race([
+            Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+            new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000)),
+          ]));
         if (loc?.coords) {
           let label = savedCity;
           try {

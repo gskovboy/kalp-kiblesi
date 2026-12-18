@@ -14,6 +14,7 @@ import {
   Platform,
   RefreshControl,
   ScrollView,
+  StatusBar,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from 'expo-router';
@@ -221,13 +222,15 @@ function CommentModal({
     }
   };
 
+  const topInset = Platform.OS === 'android' ? Math.max(insets.top, StatusBar.currentHeight ?? 0) : 0;
+
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View style={[styles.modalContainer, { backgroundColor: C.background, paddingBottom: insets.bottom }]}>
+        <View style={[styles.modalContainer, { backgroundColor: C.background, paddingTop: topInset, paddingBottom: insets.bottom }]}>
           <View style={[styles.modalHeader, { borderBottomColor: C.border }]}>
             <Text style={[styles.modalTitle, { color: C.text }]}>Yorumlar</Text>
-            <TouchableOpacity onPress={onClose}>
+            <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
               <Ionicons name="close" size={24} color={C.text} />
             </TouchableOpacity>
           </View>
@@ -378,12 +381,14 @@ function CreateDuaModal({
     }
   };
 
+  const topInset = Platform.OS === 'android' ? Math.max(insets.top, StatusBar.currentHeight ?? 0) : 0;
+
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View style={[styles.createModal, { backgroundColor: C.background, paddingBottom: insets.bottom + 16 }]}>
+        <View style={[styles.createModal, { backgroundColor: C.background, paddingTop: topInset, paddingBottom: insets.bottom + 16 }]}>
           <View style={[styles.createModalHeader, { borderBottomColor: C.border }]}>
-            <TouchableOpacity onPress={onClose}>
+            <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
               <Ionicons name="close" size={24} color={C.text} />
             </TouchableOpacity>
             <Text style={[styles.createModalTitle, { color: C.text }]}>Dua İsteği Oluştur</Text>

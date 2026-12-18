@@ -244,7 +244,7 @@ export default function HomeScreen() {
   const totalPrayers = DAILY_PRAYER_LIST.length;
 
   return (
-    <View style={{ flex: 1, backgroundColor: C.background }}>
+    <View style={{ flex: 1, backgroundColor: C.background, paddingTop: insets.top }}>
       {/* Premium Celebration Overlay (replaces basic Animated.spring) */}
       <CelebrationOverlay
         visible={showCelebration}
@@ -252,7 +252,8 @@ export default function HomeScreen() {
       />
 
       <ScrollView
-        style={{ flex: 1, paddingTop: insets.top }}
+        style={{ flex: 1 }}
+        contentContainerStyle={{ paddingBottom: 24 }}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.primary} />}
       >
@@ -522,8 +523,6 @@ export default function HomeScreen() {
             <Ionicons name="arrow-forward-circle" size={26} color="#C9A84C" />
           </TouchableOpacity>
         )}
-
-        <View style={{ height: 20 }} />
       </ScrollView>
 
       {/* Banner Ad at Bottom */}
