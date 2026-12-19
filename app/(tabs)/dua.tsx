@@ -33,6 +33,7 @@ import {
   incrementAminCount,
   subscribeToDuaPosts,
   formatRelativeTime,
+  getDuaRetentionCutoffIso,
   fetchDuaComments,
   createDuaComment,
   deleteDuaPost,
@@ -807,8 +808,12 @@ export default function DuaScreen() {
     }
   };
 
+  const retentionCutoffIso = getDuaRetentionCutoffIso();
   const visiblePosts = posts.filter(
-    (p) => !hiddenPostIds.includes(p.id) && (p.is_anonymous || !isAuthorBlocked(p.author_name, blockedAuthors))
+    (p) =>
+      p.created_at >= retentionCutoffIso &&
+      !hiddenPostIds.includes(p.id) &&
+      (p.is_anonymous || !isAuthorBlocked(p.author_name, blockedAuthors))
   );
 
   return (
@@ -817,7 +822,9 @@ export default function DuaScreen() {
       <View style={styles.header}>
         <View>
           <Text style={[styles.headerTitle, { color: C.text }]}>Dua Kardeşliği</Text>
-          <Text style={[styles.headerSubtitle, { color: C.textMuted }]}>Dualarınızı toplulukla paylaşın</Text>
+          <Text style={[styles.headerSubtitle, { color: C.textMuted }]}>
+            Dualarınızı toplulukla paylaşın · Mesajlar en fazla 3 ay saklanır
+          </Text>
         </View>
       </View>
 

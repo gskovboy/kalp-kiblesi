@@ -45,6 +45,13 @@ const HIDDEN_COMMENTS_KEY = '@kalpkiblesi_hidden_comments';
 
 export const MAX_DUA_TEXT_LENGTH = 500;
 export const MAX_AUTHOR_NAME_LENGTH = 60;
+export const DUA_RETENTION_MONTHS = 3;
+
+export function getDuaRetentionCutoffIso(): string {
+  const cutoff = new Date();
+  cutoff.setMonth(cutoff.getMonth() - DUA_RETENTION_MONTHS);
+  return cutoff.toISOString();
+}
 
 export interface DuaPost {
   id: string;
@@ -68,6 +75,12 @@ export interface DuaComment {
 
 export interface DuaPostWithComments extends DuaPost {
   comments: DuaComment[];
+}
+
+export interface UserDuaComment extends DuaComment {
+  post_content?: string | null;
+  post_author_name?: string | null;
+  post_is_anonymous?: boolean | null;
 }
 
 export interface CreatePostInput {
@@ -104,17 +117,35 @@ export async function fetchDuaPosts(): Promise<DuaPost[]> {
   const { data, error } = await supabase
     .from('dua_posts')
     .select('*')
+    .gte('created_at', getDuaRetentionCutoffIso())
     .order('created_at', { ascending: false });
   if (error) throw new Error(`Failed to fetch dua posts: ${error.message}`);
   return data ?? [];
 }
 
+export async function fetchMyDuaPosts(): Promise<DuaPost[]> {
+  if (!isSupabaseConfigured) return [];
+  const { data: sessionData } = await supabase.auth.getSession();
+  const user = sessionData.session?.user;
+  if (!user) return [];
+  const { data, error } = await supabase
+    .from('dua_posts')
+    .select('*')
+    .eq('user_id', user.id)
+    .gte('created_at', getDuaRetentionCutoffIso())
+    .order('created_at', { ascending: false });
+  if (error) throw new Error(`Paylaşımlarınız yüklenemedi: ${error.message}`);
+  return data ?? [];
+}
+
 export async function fetchDuaPostWithComments(postId: string): Promise<DuaPostWithComments> {
   if (!isSupabaseConfigured) throw new Error('Supabase not configured');
+  const cutoffIso = getDuaRetentionCutoffIso();
   const { data: post, error: postError } = await supabase
     .from('dua_posts')
     .select('*')
     .eq('id', postId)
+    .gte('created_at', cutoffIso)
     .single();
   if (postError) throw new Error(`Failed to fetch dua post: ${postError.message}`);
 
@@ -122,6 +153,7 @@ export async function fetchDuaPostWithComments(postId: string): Promise<DuaPostW
     .from('dua_comments')
     .select('*')
     .eq('post_id', postId)
+    .gte('created_at', cutoffIso)
     .order('created_at', { ascending: true });
   if (commentsError) throw new Error(`Failed to fetch comments: ${commentsError.message}`);
 
@@ -130,7 +162,7 @@ export async function fetchDuaPostWithComments(postId: string): Promise<DuaPostW
 
 export async function createDuaPost(input: CreatePostInput): Promise<DuaPost> {
   if (!isSupabaseConfigured) throw new Error('Supabase bağlantısı yapılandırılmadı.');
-  await requireAuthenticatedSession();
+  const user = await requireAuthenticatedSession();
 
   const trimmedContent = input.content.trim();
   const trimmedAuthor = input.author_name.trim();
@@ -153,6 +185,7 @@ export async function createDuaPost(input: CreatePostInput): Promise<DuaPost> {
   }
 
   const basePayload = {
+    user_id: user.id,
     content: trimmedContent,
     author_name: trimmedAuthor,
     is_anonymous: input.is_anonymous ?? false,
@@ -237,14 +270,58 @@ export async function fetchDuaComments(postId: string): Promise<DuaComment[]> {
     .from('dua_comments')
     .select('*')
     .eq('post_id', postId)
+    .gte('created_at', getDuaRetentionCutoffIso())
     .order('created_at', { ascending: true });
   if (error) throw new Error(`Failed to fetch comments: ${error.message}`);
   return data ?? [];
 }
 
+export async function fetchMyDuaComments(): Promise<UserDuaComment[]> {
+  if (!isSupabaseConfigured) return [];
+  const { data: sessionData } = await supabase.auth.getSession();
+  const user = sessionData.session?.user;
+  if (!user) return [];
+
+  const cutoffIso = getDuaRetentionCutoffIso();
+  const { data, error } = await supabase
+    .from('dua_comments')
+    .select('*, dua_posts(content, author_name, is_anonymous)')
+    .eq('user_id', user.id)
+    .gte('created_at', cutoffIso)
+    .order('created_at', { ascending: false });
+
+  if (!error && Array.isArray(data)) {
+    return data.map((row) => {
+      const parent = Array.isArray(row.dua_posts) ? row.dua_posts[0] : row.dua_posts;
+      return {
+        id: row.id,
+        post_id: row.post_id,
+        user_id: row.user_id,
+        content: row.content,
+        author_name: row.author_name,
+        created_at: row.created_at,
+        post_content: parent?.content ?? null,
+        post_author_name: parent?.author_name ?? null,
+        post_is_anonymous: parent?.is_anonymous ?? null,
+      };
+    });
+  }
+
+  const fallback = await supabase
+    .from('dua_comments')
+    .select('*')
+    .eq('user_id', user.id)
+    .gte('created_at', cutoffIso)
+    .order('created_at', { ascending: false });
+  if (fallback.error) {
+    throw new Error(`Yorumlarınız yüklenemedi: ${fallback.error.message}`);
+  }
+  return fallback.data ?? [];
+}
+
 export async function createDuaComment(input: CreateCommentInput): Promise<DuaComment> {
   if (!isSupabaseConfigured) throw new Error('Supabase bağlantısı yapılandırılmadı.');
-  await requireAuthenticatedSession();
+  const user = await requireAuthenticatedSession();
 
   const trimmedContent = input.content.trim();
   const trimmedAuthor = input.author_name.trim();
@@ -267,6 +344,7 @@ export async function createDuaComment(input: CreateCommentInput): Promise<DuaCo
     .from('dua_comments')
     .insert({
       post_id: input.post_id,
+      user_id: user.id,
       content: trimmedContent,
       author_name: trimmedAuthor,
     })

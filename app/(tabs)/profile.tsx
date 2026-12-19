@@ -14,6 +14,8 @@ import {
   Dimensions,
   Alert,
   StatusBar,
+  ActivityIndicator,
+  FlatList,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
@@ -26,6 +28,17 @@ import { useTheme } from '@/contexts/ThemeContext';
 import { useSupporter } from '@/contexts/SupporterContext';
 import { getZikirTotal, getAminTotal } from '@/lib/spiritualStats';
 import { syncNotificationsWithSavedSettings } from '@/lib/notifications';
+import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { getCurrentAuthUser, AuthUserSummary } from '@/lib/account';
+import {
+  DuaPost,
+  UserDuaComment,
+  fetchMyDuaPosts,
+  fetchMyDuaComments,
+  deleteDuaPost,
+  deleteDuaComment,
+  formatRelativeTime,
+} from '@/lib/duaFeed';
 
 const PROFILE_KEY = '@nuryolu_profile';
 const PROFILE_KEY_OLD = '@islamimate_profile';
@@ -542,6 +555,195 @@ function EditProfileModal({
 }
 
 // ───────────────────────────────────────────────────────
+// My Messages Modal (Full 3-Month History)
+// ───────────────────────────────────────────────────────
+function MyMessagesModal({
+  visible,
+  onClose,
+  activeTab,
+  onTabChange,
+  posts,
+  comments,
+  loading,
+  onRefresh,
+  onDeletePost,
+  onDeleteComment,
+  C,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  activeTab: 'posts' | 'comments';
+  onTabChange: (tab: 'posts' | 'comments') => void;
+  posts: DuaPost[];
+  comments: UserDuaComment[];
+  loading: boolean;
+  onRefresh: () => void;
+  onDeletePost: (postId: string) => void;
+  onDeleteComment: (commentId: string) => void;
+  C: ReturnType<typeof useTheme>['C'];
+}) {
+  const insets = useSafeAreaInsets();
+  const topInset = Platform.OS === 'android' ? Math.max(insets.top, StatusBar.currentHeight ?? 0) : 0;
+
+  return (
+    <Modal
+      visible={visible}
+      animationType="slide"
+      presentationStyle="pageSheet"
+      onRequestClose={onClose}
+    >
+      <View style={[styles.modalContainer, { backgroundColor: C.background, paddingTop: topInset }]}>
+        <View style={[styles.modalHeader, { borderBottomColor: C.border }]}>
+          <TouchableOpacity
+            onPress={onClose}
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            style={{ width: 40, height: 36, justifyContent: 'center', alignItems: 'flex-start' }}
+          >
+            <Ionicons name="close" size={24} color={C.text} />
+          </TouchableOpacity>
+          <Text style={[styles.modalTitle, { color: C.text }]}>Yazdığım Mesajlar</Text>
+          <TouchableOpacity
+            onPress={onRefresh}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            style={{ width: 40, height: 36, justifyContent: 'center', alignItems: 'flex-end' }}
+          >
+            <Ionicons name="refresh-outline" size={20} color={C.primary} />
+          </TouchableOpacity>
+        </View>
+
+        <View style={{ paddingHorizontal: 20, paddingTop: 14, paddingBottom: 8, gap: 10 }}>
+          <View style={[styles.myMsgSegmented, { backgroundColor: C.card, borderColor: C.border }]}>
+            <TouchableOpacity
+              style={[
+                styles.myMsgTabBtn,
+                activeTab === 'posts' && { backgroundColor: C.primary },
+              ]}
+              onPress={() => onTabChange('posts')}
+            >
+              <Text
+                style={[
+                  styles.myMsgTabText,
+                  { color: activeTab === 'posts' ? '#fff' : C.textMuted },
+                ]}
+              >
+                Dualarım ({posts.length})
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[
+                styles.myMsgTabBtn,
+                activeTab === 'comments' && { backgroundColor: C.primary },
+              ]}
+              onPress={() => onTabChange('comments')}
+            >
+              <Text
+                style={[
+                  styles.myMsgTabText,
+                  { color: activeTab === 'comments' ? '#fff' : C.textMuted },
+                ]}
+              >
+                Yorumlarım ({comments.length})
+              </Text>
+            </TouchableOpacity>
+          </View>
+          <Text style={[styles.myMsgRetentionHint, { color: C.textMuted }]}>
+            Dua Kardeşliği mesajları en fazla 3 ay saklanır.
+          </Text>
+        </View>
+
+        {loading ? (
+          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+            <ActivityIndicator size="large" color={C.primary} />
+          </View>
+        ) : activeTab === 'posts' ? (
+          <FlatList
+            data={posts}
+            keyExtractor={(item) => item.id}
+            contentContainerStyle={{ padding: 20, paddingBottom: insets.bottom + 24, gap: 12 }}
+            ListEmptyComponent={
+              <View style={styles.myMsgEmptyBox}>
+                <Ionicons name="chatbubbles-outline" size={32} color={C.textMuted} />
+                <Text style={[styles.myMsgEmptyText, { color: C.textMuted }]}>
+                  Son 3 ayda paylaştığınız bir dua bulunmuyor.
+                </Text>
+              </View>
+            }
+            renderItem={({ item }) => (
+              <View style={[styles.myMsgFullCard, { backgroundColor: C.card, borderColor: C.border }]}>
+                <View style={styles.myMsgItemTop}>
+                  <View style={styles.myMsgMetaRow}>
+                    {item.is_anonymous && (
+                      <View style={[styles.myMsgAnonPill, { backgroundColor: C.amber50 }]}>
+                        <Text style={[styles.myMsgAnonText, { color: C.goldDark }]}>Anonim</Text>
+                      </View>
+                    )}
+                    <Text style={[styles.myMsgTime, { color: C.textMuted }]}>
+                      {formatRelativeTime(item.created_at)}
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => onDeletePost(item.id)}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
+                    <Ionicons name="trash-outline" size={18} color={C.error} />
+                  </TouchableOpacity>
+                </View>
+                <Text style={[styles.myMsgBody, { color: C.text }]}>{item.content}</Text>
+                <View style={styles.myMsgFooterRow}>
+                  <Text style={[styles.myMsgAminText, { color: C.primary }]}>
+                    🤲 {item.amin_count} Amin
+                  </Text>
+                </View>
+              </View>
+            )}
+          />
+        ) : (
+          <FlatList
+            data={comments}
+            keyExtractor={(item) => item.id}
+            contentContainerStyle={{ padding: 20, paddingBottom: insets.bottom + 24, gap: 12 }}
+            ListEmptyComponent={
+              <View style={styles.myMsgEmptyBox}>
+                <Ionicons name="chatbubble-ellipses-outline" size={32} color={C.textMuted} />
+                <Text style={[styles.myMsgEmptyText, { color: C.textMuted }]}>
+                  Son 3 ayda yazdığınız bir yorum bulunmuyor.
+                </Text>
+              </View>
+            }
+            renderItem={({ item }) => (
+              <View style={[styles.myMsgFullCard, { backgroundColor: C.card, borderColor: C.border }]}>
+                <View style={styles.myMsgItemTop}>
+                  <Text style={[styles.myMsgTime, { color: C.textMuted }]}>
+                    {formatRelativeTime(item.created_at)}
+                  </Text>
+                  <TouchableOpacity
+                    onPress={() => onDeleteComment(item.id)}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
+                    <Ionicons name="trash-outline" size={18} color={C.error} />
+                  </TouchableOpacity>
+                </View>
+                {item.post_content && (
+                  <View style={[styles.myMsgParentQuote, { backgroundColor: C.background, borderLeftColor: C.primary }]}>
+                    <Text style={[styles.myMsgParentLabel, { color: C.textMuted }]} numberOfLines={1}>
+                      Yanıtlanan dua ({item.post_is_anonymous ? 'Anonim Kardeş' : item.post_author_name || 'Üye'}):
+                    </Text>
+                    <Text style={[styles.myMsgParentText, { color: C.textLight }]} numberOfLines={2}>
+                      {item.post_content}
+                    </Text>
+                  </View>
+                )}
+                <Text style={[styles.myMsgBody, { color: C.text }]}>{item.content}</Text>
+              </View>
+            )}
+          />
+        )}
+      </View>
+    </Modal>
+  );
+}
+
+// ───────────────────────────────────────────────────────
 // Main Profile Screen
 // ───────────────────────────────────────────────────────
 export default function ProfileScreen() {
@@ -557,23 +759,62 @@ export default function ProfileScreen() {
   const [showSuccessToast, setShowSuccessToast] = useState(false);
   const [locationMode, setLocationMode] = useState<'manual' | 'automatic'>('manual');
   const [city, setCity] = useState('İstanbul');
+  const [authUser, setAuthUser] = useState<AuthUserSummary | null>(null);
+  const [myPosts, setMyPosts] = useState<DuaPost[]>([]);
+  const [myComments, setMyComments] = useState<UserDuaComment[]>([]);
+  const [loadingMessages, setLoadingMessages] = useState(false);
+  const [messagesTab, setMessagesTab] = useState<'posts' | 'comments'>('posts');
+  const [showAllMessagesModal, setShowAllMessagesModal] = useState(false);
 
   const successOpacity = useRef(new Animated.Value(0)).current;
   const successScale = useRef(new Animated.Value(0.5)).current;
+
+  const loadMyMessages = useCallback(async () => {
+    const user = await getCurrentAuthUser();
+    setAuthUser(user);
+    if (!user || !isSupabaseConfigured) {
+      setMyPosts([]);
+      setMyComments([]);
+      return;
+    }
+    setLoadingMessages(true);
+    try {
+      const [postsData, commentsData] = await Promise.all([
+        fetchMyDuaPosts(),
+        fetchMyDuaComments(),
+      ]);
+      setMyPosts(postsData);
+      setMyComments(commentsData);
+    } catch {
+      // Silently ignore offline fetch issues
+    } finally {
+      setLoadingMessages(false);
+    }
+  }, []);
 
   // Load profile data
   useEffect(() => {
     loadProfile();
     loadSettings();
-  }, []);
+    loadMyMessages();
+    const { data: authListener } = isSupabaseConfigured
+      ? supabase.auth.onAuthStateChange(() => {
+          loadMyMessages();
+        })
+      : { data: { subscription: null } };
+    return () => {
+      authListener?.subscription?.unsubscribe();
+    };
+  }, [loadMyMessages]);
 
-  // Refresh profile, settings & stats when screen comes into focus
+  // Refresh profile, settings, stats & user messages when screen comes into focus
   useFocusEffect(
     useCallback(() => {
       loadProfile();
       loadSettings();
       loadStats();
-    }, [])
+      loadMyMessages();
+    }, [loadMyMessages])
   );
 
   const loadProfile = async () => {
@@ -695,6 +936,52 @@ export default function ProfileScreen() {
     });
   };
 
+  const handleDeleteMyPost = (postId: string) => {
+    Alert.alert(
+      'Paylaşımı Sil',
+      'Bu dua paylaşımını kalıcı olarak silmek istiyor musunuz?',
+      [
+        { text: 'Vazgeç', style: 'cancel' },
+        {
+          text: 'Sil',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await deleteDuaPost(postId);
+              setMyPosts((prev) => prev.filter((p) => p.id !== postId));
+            } catch (err) {
+              const msg = err instanceof Error ? err.message : 'Paylaşım silinemedi.';
+              Alert.alert('Hata', msg);
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const handleDeleteMyComment = (commentId: string) => {
+    Alert.alert(
+      'Yorumu Sil',
+      'Bu yorumu kalıcı olarak silmek istiyor musunuz?',
+      [
+        { text: 'Vazgeç', style: 'cancel' },
+        {
+          text: 'Sil',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await deleteDuaComment(commentId);
+              setMyComments((prev) => prev.filter((c) => c.id !== commentId));
+            } catch (err) {
+              const msg = err instanceof Error ? err.message : 'Yorum silinemedi.';
+              Alert.alert('Hata', msg);
+            }
+          },
+        },
+      ]
+    );
+  };
+
   const displayName = profile.firstName
     ? `${profile.firstName}${profile.lastName ? ' ' + profile.lastName : ''}`
     : 'Kullanıcı';
@@ -802,6 +1089,220 @@ export default function ProfileScreen() {
           </View>
         </View>
 
+        {/* ── My Written Messages (Dua Kardeşliği) ── */}
+        <View style={styles.myMessagesSection}>
+          <View style={styles.myMsgHeaderRow}>
+            <Text style={[styles.sectionLabel, { color: C.textMuted, marginBottom: 0 }]}>
+              YAZDIĞIM MESAJLAR
+            </Text>
+            <View style={[styles.myMsgRetentionBadge, { backgroundColor: C.primaryBg }]}>
+              <Ionicons name="time-outline" size={12} color={C.primary} />
+              <Text style={[styles.myMsgRetentionBadgeText, { color: C.primary }]}>
+                En fazla 3 ay
+              </Text>
+            </View>
+          </View>
+
+          {!authUser ? (
+            <View style={[styles.myMsgCard, { backgroundColor: C.card, borderColor: C.border }]}>
+              <View style={styles.myMsgAuthPrompt}>
+                <View style={[styles.myMsgAuthIcon, { backgroundColor: C.primaryBg }]}>
+                  <Ionicons name="chatbubbles-outline" size={22} color={C.primary} />
+                </View>
+                <Text style={[styles.myMsgAuthTitle, { color: C.text }]}>
+                  Dua ve Yorum Geçmişiniz
+                </Text>
+                <Text style={[styles.myMsgAuthDesc, { color: C.textMuted }]}>
+                  Dua Kardeşliği bölümünde paylaştığınız dua ve yorumları burada görüntülemek için üye girişi yapın.
+                </Text>
+                <View style={styles.myMsgAuthBtns}>
+                  <TouchableOpacity
+                    style={[styles.myMsgAuthBtnOutline, { borderColor: C.primary }]}
+                    onPress={() => router.push('/(auth)/signup')}
+                  >
+                    <Text style={[styles.myMsgAuthBtnOutlineText, { color: C.primary }]}>Üye Ol</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.myMsgAuthBtnPrimary, { backgroundColor: C.primary }]}
+                    onPress={() => router.push('/(auth)/login')}
+                  >
+                    <Text style={styles.myMsgAuthBtnPrimaryText}>Giriş Yap</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </View>
+          ) : (
+            <View style={[styles.myMsgCard, { backgroundColor: C.card, borderColor: C.border }]}>
+              <View style={styles.myMsgTopBar}>
+                <View style={[styles.myMsgSegmented, { backgroundColor: C.background, borderColor: C.border, flex: 1 }]}>
+                  <TouchableOpacity
+                    style={[
+                      styles.myMsgTabBtn,
+                      messagesTab === 'posts' && { backgroundColor: C.primary },
+                    ]}
+                    onPress={() => setMessagesTab('posts')}
+                  >
+                    <Text
+                      style={[
+                        styles.myMsgTabText,
+                        { color: messagesTab === 'posts' ? '#fff' : C.textMuted },
+                      ]}
+                    >
+                      Dualarım ({myPosts.length})
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[
+                      styles.myMsgTabBtn,
+                      messagesTab === 'comments' && { backgroundColor: C.primary },
+                    ]}
+                    onPress={() => setMessagesTab('comments')}
+                  >
+                    <Text
+                      style={[
+                        styles.myMsgTabText,
+                        { color: messagesTab === 'comments' ? '#fff' : C.textMuted },
+                      ]}
+                    >
+                      Yorumlarım ({myComments.length})
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+                <TouchableOpacity
+                  onPress={loadMyMessages}
+                  style={styles.myMsgRefreshBtn}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <Ionicons name="refresh-outline" size={18} color={C.textMuted} />
+                </TouchableOpacity>
+              </View>
+
+              {loadingMessages && myPosts.length === 0 && myComments.length === 0 ? (
+                <View style={styles.myMsgLoadingBox}>
+                  <ActivityIndicator size="small" color={C.primary} />
+                </View>
+              ) : messagesTab === 'posts' ? (
+                myPosts.length === 0 ? (
+                  <View style={styles.myMsgEmptyBox}>
+                    <Text style={[styles.myMsgEmptyText, { color: C.textMuted }]}>
+                      Son 3 ayda paylaştığınız bir dua bulunmuyor.
+                    </Text>
+                    <TouchableOpacity
+                      style={[styles.myMsgGoBtn, { backgroundColor: C.primaryBg }]}
+                      onPress={() => router.push('/(tabs)/dua')}
+                    >
+                      <Text style={[styles.myMsgGoBtnText, { color: C.primary }]}>
+                        Dua Kardeşliği’ne Git
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : (
+                  <View>
+                    {myPosts.slice(0, 3).map((post, idx) => (
+                      <View
+                        key={post.id}
+                        style={[
+                          styles.myMsgItem,
+                          idx < Math.min(myPosts.length, 3) - 1 && {
+                            borderBottomWidth: 1,
+                            borderBottomColor: C.divider,
+                          },
+                        ]}
+                      >
+                        <View style={styles.myMsgItemTop}>
+                          <View style={styles.myMsgMetaRow}>
+                            {post.is_anonymous && (
+                              <View style={[styles.myMsgAnonPill, { backgroundColor: C.amber50 }]}>
+                                <Text style={[styles.myMsgAnonText, { color: C.goldDark }]}>Anonim</Text>
+                              </View>
+                            )}
+                            <Text style={[styles.myMsgTime, { color: C.textMuted }]}>
+                              {formatRelativeTime(post.created_at)}
+                            </Text>
+                          </View>
+                          <TouchableOpacity
+                            onPress={() => handleDeleteMyPost(post.id)}
+                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          >
+                            <Ionicons name="trash-outline" size={16} color={C.error} />
+                          </TouchableOpacity>
+                        </View>
+                        <Text style={[styles.myMsgBody, { color: C.text }]} numberOfLines={3}>
+                          {post.content}
+                        </Text>
+                        <Text style={[styles.myMsgAminText, { color: C.primary }]}>
+                          🤲 {post.amin_count} Amin
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                )
+              ) : myComments.length === 0 ? (
+                <View style={styles.myMsgEmptyBox}>
+                  <Text style={[styles.myMsgEmptyText, { color: C.textMuted }]}>
+                    Son 3 ayda yazdığınız bir yorum bulunmuyor.
+                  </Text>
+                  <TouchableOpacity
+                    style={[styles.myMsgGoBtn, { backgroundColor: C.primaryBg }]}
+                    onPress={() => router.push('/(tabs)/dua')}
+                  >
+                    <Text style={[styles.myMsgGoBtnText, { color: C.primary }]}>
+                      Dua Kardeşliği’ne Git
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <View>
+                  {myComments.slice(0, 3).map((comment, idx) => (
+                    <View
+                      key={comment.id}
+                      style={[
+                        styles.myMsgItem,
+                        idx < Math.min(myComments.length, 3) - 1 && {
+                          borderBottomWidth: 1,
+                          borderBottomColor: C.divider,
+                        },
+                      ]}
+                    >
+                      <View style={styles.myMsgItemTop}>
+                        <Text style={[styles.myMsgTime, { color: C.textMuted }]}>
+                          {formatRelativeTime(comment.created_at)}
+                        </Text>
+                        <TouchableOpacity
+                          onPress={() => handleDeleteMyComment(comment.id)}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        >
+                          <Ionicons name="trash-outline" size={16} color={C.error} />
+                        </TouchableOpacity>
+                      </View>
+                      {comment.post_content && (
+                        <Text style={[styles.myMsgReplyContext, { color: C.textMuted }]} numberOfLines={1}>
+                          Yanıtlanan dua: {comment.post_content}
+                        </Text>
+                      )}
+                      <Text style={[styles.myMsgBody, { color: C.text }]} numberOfLines={3}>
+                        {comment.content}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              )}
+
+              {(myPosts.length > 0 || myComments.length > 0) && (
+                <TouchableOpacity
+                  style={[styles.myMsgViewAllBtn, { borderTopColor: C.divider }]}
+                  onPress={() => setShowAllMessagesModal(true)}
+                >
+                  <Text style={[styles.myMsgViewAllText, { color: C.primary }]}>
+                    Tüm Mesajları Gör ({myPosts.length + myComments.length})
+                  </Text>
+                  <Ionicons name="chevron-forward" size={16} color={C.primary} />
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
+        </View>
+
         {/* ── Membership Comparison Card ── */}
         <View style={styles.membershipSection}>
           <MembershipCard
@@ -854,6 +1355,21 @@ export default function ProfileScreen() {
         city={city}
         onLocationModeChange={handleLocationModeChange}
         onCityChange={handleCityChange}
+        C={C}
+      />
+
+      {/* Full My Messages Modal */}
+      <MyMessagesModal
+        visible={showAllMessagesModal}
+        onClose={() => setShowAllMessagesModal(false)}
+        activeTab={messagesTab}
+        onTabChange={setMessagesTab}
+        posts={myPosts}
+        comments={myComments}
+        loading={loadingMessages}
+        onRefresh={loadMyMessages}
+        onDeletePost={handleDeleteMyPost}
+        onDeleteComment={handleDeleteMyComment}
         C={C}
       />
     </View>
@@ -1273,5 +1789,217 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 12,
     lineHeight: 18,
+  },
+
+  // ── My Written Messages ──
+  myMessagesSection: {
+    paddingHorizontal: 20,
+    marginBottom: 20,
+  },
+  myMsgHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+    paddingHorizontal: 4,
+  },
+  myMsgRetentionBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  myMsgRetentionBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  myMsgCard: {
+    borderRadius: 16,
+    borderWidth: 1,
+    overflow: 'hidden',
+    ...Shadow.sm,
+  },
+  myMsgAuthPrompt: {
+    padding: 18,
+    alignItems: 'center',
+    gap: 8,
+  },
+  myMsgAuthIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 2,
+  },
+  myMsgAuthTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  myMsgAuthDesc: {
+    fontSize: 12.5,
+    textAlign: 'center',
+    lineHeight: 18,
+  },
+  myMsgAuthBtns: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 6,
+  },
+  myMsgAuthBtnOutline: {
+    borderWidth: 1.5,
+    borderRadius: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+  },
+  myMsgAuthBtnOutlineText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  myMsgAuthBtnPrimary: {
+    borderRadius: 10,
+    paddingHorizontal: 18,
+    paddingVertical: 8,
+  },
+  myMsgAuthBtnPrimaryText: {
+    color: '#fff',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  myMsgTopBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingTop: 14,
+    paddingBottom: 10,
+  },
+  myMsgSegmented: {
+    flexDirection: 'row',
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 3,
+    gap: 4,
+  },
+  myMsgTabBtn: {
+    flex: 1,
+    borderRadius: 9,
+    paddingVertical: 7,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  myMsgTabText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  myMsgRefreshBtn: {
+    padding: 6,
+  },
+  myMsgLoadingBox: {
+    paddingVertical: 24,
+    alignItems: 'center',
+  },
+  myMsgEmptyBox: {
+    paddingVertical: 22,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    gap: 10,
+  },
+  myMsgEmptyText: {
+    fontSize: 13,
+    textAlign: 'center',
+  },
+  myMsgGoBtn: {
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  myMsgGoBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  myMsgItem: {
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    gap: 6,
+  },
+  myMsgFullCard: {
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 14,
+    gap: 8,
+    ...Shadow.sm,
+  },
+  myMsgItemTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  myMsgMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  myMsgAnonPill: {
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  myMsgAnonText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  myMsgTime: {
+    fontSize: 11.5,
+  },
+  myMsgReplyContext: {
+    fontSize: 11.5,
+    fontStyle: 'italic',
+  },
+  myMsgParentQuote: {
+    borderLeftWidth: 3,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    gap: 2,
+  },
+  myMsgParentLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  myMsgParentText: {
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  myMsgBody: {
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  myMsgFooterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 2,
+  },
+  myMsgAminText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  myMsgViewAllBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    borderTopWidth: 1,
+    paddingVertical: 12,
+  },
+  myMsgViewAllText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+  },
+  myMsgRetentionHint: {
+    fontSize: 12,
+    textAlign: 'center',
   },
 });
