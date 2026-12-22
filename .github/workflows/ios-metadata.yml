@@ -1,0 +1,38 @@
+name: App Store Connect Metadata Sync (Fastlane)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  sync-metadata:
+    name: Sync Turkish App Store Metadata
+    runs-on: macos-15
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate App Store Connect API secrets
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY_BASE64: ${{ secrets.ASC_PRIVATE_KEY_BASE64 }}
+        run: |
+          for VAR in ASC_KEY_ID ASC_ISSUER_ID ASC_PRIVATE_KEY_BASE64; do
+            if [ -z "${!VAR}" ]; then
+              echo "::error::Missing required GitHub Secret: $VAR"
+              exit 1
+            fi
+          done
+
+      - name: Install Fastlane
+        run: gem install fastlane --no-document
+
+      - name: Upload metadata to App Store Connect
+        working-directory: ios
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY_BASE64: ${{ secrets.ASC_PRIVATE_KEY_BASE64 }}
+        run: fastlane ios sync_metadata

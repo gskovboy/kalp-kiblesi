@@ -1,0 +1,12 @@
+Core features (Prayer Times, Imsakiye, Qibla Compass, Quran Library, Dhikr Counter, Kaza Tracker, Nearby Mosques, and Kalp Kiblesi AI) are accessible without signing in.
+
+Sign-in is only required to create posts/comments in the "Dua" community tab and view account history under "Profil".
+To test sign-in:
+1. Tap "Profil" or "Dua" in the bottom tab bar.
+2. Tap "Giriş Yap" and sign in with the demo email and password provided above (no 2FA required).
+3. Account deletion is available in-app under Profil -> Settings (gear icon) -> "Hesabımı Sil".
+4. Moderation (report post/comment and block user) is available via the "..." menu on Dua posts/comments.
+
+In-App Purchase ("Kalp Kıblesi Destekçisi") is an optional one-time non-consumable purchase that removes ads and unlocks unlimited AI messages. Restore Purchases is available on the Supporter screen and in Settings.
+
+Location permission is optional (used for prayer times, Qibla direction, and nearby mosques); users can also select a city manually.

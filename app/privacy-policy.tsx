@@ -169,8 +169,8 @@ export default function PrivacyPolicyScreen() {
             ilerlemesi yalnızca cihazınızda saklanır.
           </Text>
           <Text style={s.bullet}>
-            • Satın Alma Bilgileri: Google Play ve Adapty üzerinden doğrulanır; kart bilgileriniz bize
-            ulaşmaz.
+            • Satın Alma Bilgileri: Google Play, Apple App Store ve Adapty üzerinden doğrulanır;
+            kart bilgileriniz bize ulaşmaz.
           </Text>
           <Text style={s.bullet}>
             • Reklam Kimliği ve Cihaz Bilgileri: Ücretsiz sürümde reklam göstermek ve ölçümlemek için
@@ -185,8 +185,9 @@ export default function PrivacyPolicyScreen() {
 
           <Text style={s.h3}>3. Üçüncü Taraf Hizmetler</Text>
           <Text style={s.p}>
-            Google AdMob, Google Gemini API, Google Play Faturalandırma, Adapty, Supabase, Aladhan API,
-            OpenStreetMap Overpass API ve AlQuran Cloud API kullanılır. Verilerinizi satmayız.
+            Google AdMob, Google Gemini API, Google Play &amp; Apple App Store Faturalandırma, Adapty,
+            Supabase, Aladhan API, OpenStreetMap Overpass API ve AlQuran Cloud API kullanılır.
+            Verilerinizi satmayız.
           </Text>
 
           <Text style={s.h3}>4. Yapay Zekâ Asistanı Hakkında</Text>
@@ -257,7 +258,8 @@ export default function PrivacyPolicyScreen() {
             progress are stored locally on your device.
           </Text>
           <Text style={s.bullet}>
-            • Purchase Info: Verified via Google Play and Adapty; your card details never reach us.
+            • Purchase Info: Verified via Google Play, Apple App Store and Adapty; your card details
+            never reach us.
           </Text>
           <Text style={s.bullet}>
             • Advertising ID &amp; Device Info: Processed by Google AdMob to display and measure ads in
@@ -272,8 +274,9 @@ export default function PrivacyPolicyScreen() {
 
           <Text style={s.h3}>3. Third-Party Services</Text>
           <Text style={s.p}>
-            We use Google AdMob, Google Gemini API, Google Play Billing, Adapty, Supabase, Aladhan API,
-            OpenStreetMap Overpass API and AlQuran Cloud API. We do not sell your personal data.
+            We use Google AdMob, Google Gemini API, Google Play &amp; Apple App Store Billing, Adapty,
+            Supabase, Aladhan API, OpenStreetMap Overpass API and AlQuran Cloud API. We do not sell
+            your personal data.
           </Text>
 
           <Text style={s.h3}>4. AI Assistant Disclaimer</Text>
