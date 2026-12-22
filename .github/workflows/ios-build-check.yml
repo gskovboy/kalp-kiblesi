@@ -6,7 +6,7 @@ on:
 jobs:
   build-ios-simulator:
     name: Build iOS (Xcode Simulator)
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 45
 
     steps:
