@@ -141,6 +141,16 @@ jobs:
         working-directory: ios
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
+          EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+          EXPO_PUBLIC_ADAPTY_API_KEY: ${{ secrets.EXPO_PUBLIC_ADAPTY_API_KEY }}
+          EXPO_PUBLIC_ADAPTY_PLACEMENT_ID: ${{ secrets.EXPO_PUBLIC_ADAPTY_PLACEMENT_ID || 'default' }}
+          EXPO_PUBLIC_GEMINI_API_KEY: ${{ secrets.EXPO_PUBLIC_GEMINI_API_KEY }}
+          EXPO_PUBLIC_GEMINI_MODEL: ${{ secrets.EXPO_PUBLIC_GEMINI_MODEL || 'gemini-2.5-flash-lite' }}
+          EXPO_PUBLIC_USE_AI_EDGE_FUNCTION: ${{ secrets.EXPO_PUBLIC_USE_AI_EDGE_FUNCTION || 'true' }}
+          EXPO_PUBLIC_IOS_BANNER_AD_UNIT_ID: ${{ secrets.EXPO_PUBLIC_IOS_BANNER_AD_UNIT_ID }}
+          EXPO_PUBLIC_IOS_INTERSTITIAL_AD_UNIT_ID: ${{ secrets.EXPO_PUBLIC_IOS_INTERSTITIAL_AD_UNIT_ID }}
+          EXPO_PUBLIC_IOS_REWARDED_AD_UNIT_ID: ${{ secrets.EXPO_PUBLIC_IOS_REWARDED_AD_UNIT_ID }}
         run: |
           set -o pipefail
           xcodebuild \
