@@ -2,6 +2,12 @@ name: App Store Connect Publish Prep (Build, Screenshots, Review & Age Rating)
 
 on:
   workflow_dispatch:
+    inputs:
+      skip_screenshots:
+        description: "Ekran görüntülerini tekrar yüklemeyi atla"
+        type: boolean
+        required: false
+        default: true
 
 jobs:
   prepare-appstore:
@@ -16,11 +22,12 @@ jobs:
       - name: Install Python JWT & requests
         run: python3 -m pip install --quiet PyJWT cryptography requests
 
-      - name: Configure Build, Screenshots, Review Details & Age Rating
+      - name: Configure Build, Screenshots, Review Details, Pricing & Age Rating
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          SKIP_SCREENSHOTS: ${{ inputs.skip_screenshots || 'true' }}
         run: |
           python3 - <<'PY'
           import glob, hashlib, os, time, jwt, requests
@@ -111,137 +118,94 @@ jobs:
               print("[3/6] WARNING: No VALID build found yet (may still be processing).")
 
           # 4. Upload 6 iPhone 6.7"/6.9" (1290x2796) screenshots to Turkish localization
-          r = requests.get(f"{base}/appStoreVersions/{version_id}/appStoreVersionLocalizations", headers=headers)
-          r.raise_for_status()
-          locs = r.json()["data"]
-          tr_loc = next((l for l in locs if l["attributes"].get("locale") == "tr"), locs[0])
-          loc_id = tr_loc["id"]
-          print(f"[4/6] Localization: {tr_loc['attributes']['locale']} ({loc_id})")
-
-          # Find or create APP_IPHONE_67 screenshot set
-          r = requests.get(f"{base}/appStoreVersionLocalizations/{loc_id}/appScreenshotSets", headers=headers)
-          r.raise_for_status()
-          sets = r.json().get("data", [])
-          shot_set = next((s for s in sets if s["attributes"].get("screenshotDisplayType") == "APP_IPHONE_67"), None)
-          if not shot_set:
-              r = requests.post(
-                  f"{base}/appScreenshotSets",
-                  headers=headers,
-                  json={
-                      "data": {
-                          "type": "appScreenshotSets",
-                          "attributes": {"screenshotDisplayType": "APP_IPHONE_67"},
-                          "relationships": {
-                              "appStoreVersionLocalization": {
-                                  "data": {"type": "appStoreVersionLocalizations", "id": loc_id}
-                              }
-                          },
-                      }
-                  },
-              )
+          if os.environ.get("SKIP_SCREENSHOTS", "true").lower() != "true":
+              r = requests.get(f"{base}/appStoreVersions/{version_id}/appStoreVersionLocalizations", headers=headers)
               r.raise_for_status()
-              shot_set = r.json()["data"]
-          set_id = shot_set["id"]
+              locs = r.json()["data"]
+              tr_loc = next((l for l in locs if l["attributes"].get("locale") == "tr"), locs[0])
+              loc_id = tr_loc["id"]
+              print(f"[4/7] Localization: {tr_loc['attributes']['locale']} ({loc_id})")
 
-          # Remove existing screenshots in this set to avoid duplicates
-          r = requests.get(f"{base}/appScreenshotSets/{set_id}/appScreenshots", headers=headers)
-          r.raise_for_status()
-          for old in r.json().get("data", []):
-              requests.delete(f"{base}/appScreenshots/{old['id']}", headers=headers)
-
-          shot_files = sorted(glob.glob("ios/fastlane/screenshots/tr/*.png"))
-          for idx, fpath in enumerate(shot_files, 1):
-              with open(fpath, "rb") as f:
-                  raw = f.read()
-              fname = os.path.basename(fpath)
-              md5 = hashlib.md5(raw).hexdigest()
-
-              # Reserve upload
-              r = requests.post(
-                  f"{base}/appScreenshots",
-                  headers=headers,
-                  json={
-                      "data": {
-                          "type": "appScreenshots",
-                          "attributes": {"fileSize": len(raw), "fileName": fname},
-                          "relationships": {
-                              "appScreenshotSet": {"data": {"type": "appScreenshotSets", "id": set_id}}
-                          },
-                      }
-                  },
-              )
+              r = requests.get(f"{base}/appStoreVersionLocalizations/{loc_id}/appScreenshotSets", headers=headers)
               r.raise_for_status()
-              shot_data = r.json()["data"]
-              shot_id = shot_data["id"]
-              ops = shot_data["attributes"]["uploadOperations"]
+              sets = r.json().get("data", [])
+              shot_set = next((s for s in sets if s["attributes"].get("screenshotDisplayType") == "APP_IPHONE_67"), None)
+              if not shot_set:
+                  r = requests.post(
+                      f"{base}/appScreenshotSets",
+                      headers=headers,
+                      json={
+                          "data": {
+                              "type": "appScreenshotSets",
+                              "attributes": {"screenshotDisplayType": "APP_IPHONE_67"},
+                              "relationships": {
+                                  "appStoreVersionLocalization": {
+                                      "data": {"type": "appStoreVersionLocalizations", "id": loc_id}
+                                  }
+                              },
+                          }
+                      },
+                  )
+                  r.raise_for_status()
+                  shot_set = r.json()["data"]
+              set_id = shot_set["id"]
 
-              # Upload chunks
-              for op in ops:
-                  chunk = raw[op["offset"] : op["offset"] + op["length"]]
-                  op_headers = {h["name"]: h["value"] for h in op["requestHeaders"]}
-                  ur = requests.request(op["method"], op["url"], headers=op_headers, data=chunk)
-                  ur.raise_for_status()
-
-              # Commit upload
-              r = requests.patch(
-                  f"{base}/appScreenshots/{shot_id}",
-                  headers=headers,
-                  json={
-                      "data": {
-                          "type": "appScreenshots",
-                          "id": shot_id,
-                          "attributes": {
-                              "sourceFileChecksum": md5,
-                              "uploaded": True,
-                          },
-                      }
-                  },
-              )
+              r = requests.get(f"{base}/appScreenshotSets/{set_id}/appScreenshots", headers=headers)
               r.raise_for_status()
-              print(f"      Uploaded screenshot {idx}/{len(shot_files)}: {fname}")
+              for old in r.json().get("data", []):
+                  requests.delete(f"{base}/appScreenshots/{old['id']}", headers=headers)
 
-          # 5. Configure App Store Review Details (demo account + review notes)
-          with open("ios/fastlane/metadata/review_information/notes.txt", "r", encoding="utf-8") as f:
-              review_notes = f.read().strip()
+              shot_files = sorted(glob.glob("ios/fastlane/screenshots/tr/*.png"))
+              for idx, fpath in enumerate(shot_files, 1):
+                  with open(fpath, "rb") as f:
+                      raw = f.read()
+                  fname = os.path.basename(fpath)
+                  md5 = hashlib.md5(raw).hexdigest()
 
-          r = requests.get(f"{base}/appStoreVersions/{version_id}/appStoreReviewDetail", headers=headers)
-          review_attrs = {
-              "demoAccountRequired": True,
-              "demoAccountName": "appreview@vestark.com",
-              "demoAccountPassword": "KalpKiblesiReview2026!",
-              "contactEmail": "info@vestark.com",
-              "notes": review_notes,
-          }
-          if r.status_code == 200 and r.json().get("data"):
-              rd = r.json()["data"]
-              rd_id = rd["id"]
-              r2 = requests.patch(
-                  f"{base}/appStoreReviewDetails/{rd_id}",
-                  headers=headers,
-                  json={"data": {"type": "appStoreReviewDetails", "id": rd_id, "attributes": review_attrs}},
-              )
-              print(f"[5/6] Updated App Store Review Details: HTTP {r2.status_code}")
-              if r2.status_code >= 400:
-                  print("      Detail:", r2.text)
+                  r = requests.post(
+                      f"{base}/appScreenshots",
+                      headers=headers,
+                      json={
+                          "data": {
+                              "type": "appScreenshots",
+                              "attributes": {"fileSize": len(raw), "fileName": fname},
+                              "relationships": {
+                                  "appScreenshotSet": {"data": {"type": "appScreenshotSets", "id": set_id}}
+                              },
+                          }
+                      },
+                  )
+                  r.raise_for_status()
+                  shot_data = r.json()["data"]
+                  shot_id = shot_data["id"]
+                  ops = shot_data["attributes"]["uploadOperations"]
+
+                  for op in ops:
+                      chunk = raw[op["offset"] : op["offset"] + op["length"]]
+                      op_headers = {h["name"]: h["value"] for h in op["requestHeaders"]}
+                      ur = requests.request(op["method"], op["url"], headers=op_headers, data=chunk)
+                      ur.raise_for_status()
+
+                  r = requests.patch(
+                      f"{base}/appScreenshots/{shot_id}",
+                      headers=headers,
+                      json={
+                          "data": {
+                              "type": "appScreenshots",
+                              "id": shot_id,
+                              "attributes": {
+                                  "sourceFileChecksum": md5,
+                                  "uploaded": True,
+                              },
+                          }
+                      },
+                  )
+                  r.raise_for_status()
+                  print(f"      Uploaded screenshot {idx}/{len(shot_files)}: {fname}")
           else:
-              r2 = requests.post(
-                  f"{base}/appStoreReviewDetails",
-                  headers=headers,
-                  json={
-                      "data": {
-                          "type": "appStoreReviewDetails",
-                          "attributes": review_attrs,
-                          "relationships": {
-                              "appStoreVersion": {"data": {"type": "appStoreVersions", "id": version_id}}
-                          },
-                      }
-                  },
-              )
-              print(f"[5/6] Created App Store Review Details: HTTP {r2.status_code}")
-              if r2.status_code >= 400:
-                  print("      Detail:", r2.text)
+              print("[4/7] Screenshots already uploaded (skipped).")
 
-          # 6. Configure Age Rating Declaration (4+)
+          # 5. Configure Age Rating Declaration (complete 2026 fields)
           r = requests.get(f"{base}/apps/{app_id}/appInfos", headers=headers)
           r.raise_for_status()
           app_info_id = r.json()["data"][0]["id"]
@@ -262,18 +226,71 @@ jobs:
                   "violenceCartoonOrFantasy": "NONE",
                   "violenceRealistic": "NONE",
                   "violenceRealisticProlongedGraphicOrSadistic": "NONE",
+                  "gunsOrOtherWeapons": "NONE",
                   "unrestrictedWebAccess": False,
+                  "ageAssurance": False,
+                  "socialMedia": False,
+                  "advertising": True,
+                  "parentalControls": False,
+                  "messagingAndChat": False,
+                  "healthOrWellnessTopics": False,
+                  "userGeneratedContent": True,
+                  "lootBox": False,
               }
               r2 = requests.patch(
                   f"{base}/ageRatingDeclarations/{ar_id}",
                   headers=headers,
                   json={"data": {"type": "ageRatingDeclarations", "id": ar_id, "attributes": ar_attrs}},
               )
-              print(f"[6/6] Updated Age Rating (4+): HTTP {r2.status_code}")
+              print(f"[5/7] Updated Age Rating: HTTP {r2.status_code}")
               if r2.status_code >= 400:
                   print("      Detail:", r2.text)
           else:
-              print(f"[6/6] Age rating fetch status: {r.status_code}")
+              print(f"[5/7] Age rating fetch status: {r.status_code}")
 
-          print("ALL AUTOMATED APP STORE CONNECT PREPARATIONS COMPLETE!")
+          # 6. Set Free Pricing (Price Tier 0) in App Store Connect
+          r = requests.get(
+              f"{base}/apps/{app_id}/appPricePoints",
+              headers=headers,
+              params={"filter[territory]": "USA", "limit": 5},
+          )
+          r.raise_for_status()
+          price_points = r.json().get("data", [])
+          free_pp = next(
+              (pp for pp in price_points if str(pp["attributes"].get("customerPrice", "")) in ("0", "0.0", "0.00")),
+              None,
+          )
+          if free_pp:
+              free_pp_id = free_pp["id"]
+              r2 = requests.post(
+                  f"{base}/appPriceSchedules",
+                  headers=headers,
+                  json={
+                      "data": {
+                          "type": "appPriceSchedules",
+                          "relationships": {
+                              "app": {"data": {"type": "apps", "id": app_id}},
+                              "baseTerritory": {"data": {"type": "territories", "id": "USA"}},
+                              "manualPrices": {"data": [{"type": "appPrices", "id": "${price1}"}]},
+                          },
+                      },
+                      "included": [
+                          {
+                              "type": "appPrices",
+                              "id": "${price1}",
+                              "attributes": {"startDate": None},
+                              "relationships": {
+                                  "appPricePoint": {"data": {"type": "appPricePoints", "id": free_pp_id}}
+                              },
+                          }
+                      ],
+                  },
+              )
+              print(f"[6/7] Set Free Pricing (USA base -> all territories): HTTP {r2.status_code}")
+              if r2.status_code >= 400:
+                  print("      Detail:", r2.text)
+          else:
+              print("[6/7] Could not find Free price point.")
+
+          print("[7/7] ALL AUTOMATED APP STORE CONNECT PREPARATIONS COMPLETE!")
           PY
