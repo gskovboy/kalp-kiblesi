@@ -1,11 +1,16 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
+import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useIsFocused } from '@react-navigation/native';
 import { InterstitialAd, AdEventType, TestIds } from 'react-native-google-mobile-ads';
 import { useSupporter } from '@/contexts/SupporterContext';
 
-const PROD_INTERSTITIAL_UNIT_ID = (process.env.EXPO_PUBLIC_INTERSTITIAL_AD_UNIT_ID ?? '').trim();
-const adUnitId = __DEV__ ? TestIds.INTERSTITIAL : PROD_INTERSTITIAL_UNIT_ID;
+const PROD_INTERSTITIAL_UNIT_ID = (
+  Platform.OS === 'ios'
+    ? process.env.EXPO_PUBLIC_IOS_INTERSTITIAL_AD_UNIT_ID
+    : process.env.EXPO_PUBLIC_INTERSTITIAL_AD_UNIT_ID
+) ?? '';
+const adUnitId = __DEV__ ? TestIds.INTERSTITIAL : PROD_INTERSTITIAL_UNIT_ID.trim();
 
 const interstitial = adUnitId
   ? InterstitialAd.createForAdRequest(adUnitId, {

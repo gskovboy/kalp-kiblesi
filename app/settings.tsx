@@ -894,6 +894,30 @@ export default function SettingsScreen() {
               </View>
               <Ionicons name="chevron-forward" size={18} color={C.textMuted} />
             </TouchableOpacity>
+            <View style={s.divider} />
+            <TouchableOpacity
+              style={s.settingRow}
+              onPress={() => Linking.openURL('https://vestark.com/kalpkiblesi')}
+              activeOpacity={0.7}
+            >
+              <View style={s.settingInfo}>
+                <Text style={s.settingLabel}>Web Sitesi</Text>
+                <Text style={s.settingSubtitle}>vestark.com/kalpkiblesi</Text>
+              </View>
+              <Ionicons name="open-outline" size={18} color={C.textMuted} />
+            </TouchableOpacity>
+            <View style={s.divider} />
+            <TouchableOpacity
+              style={s.settingRow}
+              onPress={() => Linking.openURL('mailto:info@vestark.com')}
+              activeOpacity={0.7}
+            >
+              <View style={s.settingInfo}>
+                <Text style={s.settingLabel}>Destek &amp; İletişim</Text>
+                <Text style={s.settingSubtitle}>info@vestark.com</Text>
+              </View>
+              <Ionicons name="mail-outline" size={18} color={C.textMuted} />
+            </TouchableOpacity>
           </View>
         </View>
 

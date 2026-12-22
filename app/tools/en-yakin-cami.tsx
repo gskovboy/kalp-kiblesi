@@ -7,6 +7,7 @@ import {
   FlatList,
   Linking,
   ActivityIndicator,
+  Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -83,7 +84,7 @@ async function querySingleOverpassEndpoint(
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
         Accept: 'application/json',
-        'User-Agent': 'KalpKiblesi/1.0 (https://kalpkiblesi.com)',
+        'User-Agent': 'KalpKiblesi/1.0 (https://vestark.com/kalpkiblesi)',
       },
       body: `data=${encodeURIComponent(query)}`,
       signal: controller.signal,
@@ -203,7 +204,9 @@ out center tags 35;
 
 function MosqueCard({ mosque, C }: { mosque: Mosque; C: ThemeColors }) {
   const handleDirections = () => {
-    const url = `https://www.google.com/maps/dir/?api=1&destination=${mosque.lat},${mosque.lng}`;
+    const url = Platform.OS === 'ios'
+      ? `https://maps.apple.com/?daddr=${mosque.lat},${mosque.lng}&dirflg=w`
+      : `https://www.google.com/maps/dir/?api=1&destination=${mosque.lat},${mosque.lng}`;
     Linking.openURL(url);
   };
 
@@ -321,6 +324,16 @@ export default function EnYakinCamiScreen() {
   }, [loadNearbyMosques]);
 
   const handleOpenMaps = () => {
+    if (Platform.OS === 'ios') {
+      if (userCoords) {
+        Linking.openURL(
+          `https://maps.apple.com/?q=Cami&sll=${userCoords.latitude},${userCoords.longitude}`
+        );
+      } else {
+        Linking.openURL('https://maps.apple.com/?q=Cami');
+      }
+      return;
+    }
     if (userCoords) {
       Linking.openURL(
         `https://www.google.com/maps/search/cami/@${userCoords.latitude},${userCoords.longitude},15z`

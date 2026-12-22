@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
+import { Platform } from 'react-native';
 import {
   RewardedAd,
   RewardedAdEventType,
@@ -7,8 +8,12 @@ import {
 } from 'react-native-google-mobile-ads';
 import { useSupporter } from '@/contexts/SupporterContext';
 
-const PROD_REWARDED_UNIT_ID = (process.env.EXPO_PUBLIC_REWARDED_AD_UNIT_ID ?? '').trim();
-const adUnitId = __DEV__ ? TestIds.REWARDED : PROD_REWARDED_UNIT_ID;
+const PROD_REWARDED_UNIT_ID = (
+  Platform.OS === 'ios'
+    ? process.env.EXPO_PUBLIC_IOS_REWARDED_AD_UNIT_ID
+    : process.env.EXPO_PUBLIC_REWARDED_AD_UNIT_ID
+) ?? '';
+const adUnitId = __DEV__ ? TestIds.REWARDED : PROD_REWARDED_UNIT_ID.trim();
 
 /**
  * Hook to manage Rewarded Ad state and logic.

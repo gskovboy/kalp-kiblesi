@@ -87,7 +87,7 @@ export async function deleteAccountAndData(): Promise<{
 
     if (!deletedOnServer) {
       throw new Error(
-        'Hesabınız sunucudan silinemedi. İnternet bağlantınızı kontrol edin veya destek@kalpkiblesi.com adresinden silme talebinde bulunun.'
+        'Hesabınız sunucudan silinemedi. İnternet bağlantınızı kontrol edin veya info@vestark.com adresinden silme talebinde bulunun.'
       );
     }
 

@@ -6,7 +6,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { Shadow } from '@/constants/theme';
 import { useTheme } from '@/contexts/ThemeContext';
 
-const SUPPORT_EMAIL = 'destek@kalpkiblesi.com';
+const SUPPORT_EMAIL = 'info@vestark.com';
+const WEBSITE_URL = 'https://vestark.com/kalpkiblesi';
 
 export default function PrivacyPolicyScreen() {
   const insets = useSafeAreaInsets();
@@ -21,6 +22,10 @@ export default function PrivacyPolicyScreen() {
 
   const openEmail = () => {
     Linking.openURL(`mailto:${SUPPORT_EMAIL}`);
+  };
+
+  const openWebsite = () => {
+    Linking.openURL(WEBSITE_URL);
   };
 
   const s = StyleSheet.create({
@@ -136,6 +141,9 @@ export default function PrivacyPolicyScreen() {
           <TouchableOpacity onPress={openEmail}>
             <Text style={s.link}>{SUPPORT_EMAIL}</Text>
           </TouchableOpacity>
+          <TouchableOpacity onPress={openWebsite}>
+            <Text style={s.link}>{WEBSITE_URL}</Text>
+          </TouchableOpacity>
 
           <Text style={s.h3}>2. Topladığımız Veriler</Text>
           <Text style={s.bullet}>
@@ -220,6 +228,9 @@ export default function PrivacyPolicyScreen() {
           <Text style={s.p}>The developer of the App is the data controller. Contact:</Text>
           <TouchableOpacity onPress={openEmail}>
             <Text style={s.link}>{SUPPORT_EMAIL}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={openWebsite}>
+            <Text style={s.link}>{WEBSITE_URL}</Text>
           </TouchableOpacity>
 
           <Text style={s.h3}>2. Data We Collect</Text>

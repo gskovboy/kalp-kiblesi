@@ -1,4 +1,5 @@
 import React from 'react';
+import { Platform } from 'react-native';
 import { BannerAd as GAMBannerAd, BannerAdSize, TestIds } from 'react-native-google-mobile-ads';
 import { useSupporter } from '@/contexts/SupporterContext';
 
@@ -6,8 +7,12 @@ interface BannerAdProps {
   unitId?: string;
 }
 
-const PROD_BANNER_UNIT_ID = (process.env.EXPO_PUBLIC_BANNER_AD_UNIT_ID ?? '').trim();
-const DEFAULT_BANNER_UNIT_ID = __DEV__ ? TestIds.BANNER : PROD_BANNER_UNIT_ID;
+const PROD_BANNER_UNIT_ID = (
+  Platform.OS === 'ios'
+    ? process.env.EXPO_PUBLIC_IOS_BANNER_AD_UNIT_ID
+    : process.env.EXPO_PUBLIC_BANNER_AD_UNIT_ID
+) ?? '';
+const DEFAULT_BANNER_UNIT_ID = __DEV__ ? TestIds.BANNER : PROD_BANNER_UNIT_ID.trim();
 
 /**
  * Native implementation of BannerAd using react-native-google-mobile-ads.

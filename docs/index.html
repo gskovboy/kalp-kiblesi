@@ -2,30 +2,235 @@
 <html lang="tr">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="refresh" content="0; url=./privacy-policy.html" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Kalp Kıblesi: Ezan &amp; Namaz – Gizlilik Politikası</title>
+  <title>Kalp Kıblesi: Ezan &amp; Namaz</title>
+  <meta name="description" content="Kalp Kıblesi: Ezan vakitleri, kıble pusulası, Kur'an-ı Kerim, zikirmatik, dua kardeşliği ve yapay zekâ destekli İslami rehber." />
+  <link rel="canonical" href="https://vestark.com/kalpkiblesi/" />
   <style>
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: #0b3d30;
-      color: #f7f5ef;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      min-height: 100vh;
-      margin: 0;
-      text-align: center;
-      padding: 24px;
+    :root {
+      --bg: #f7f5ef;
+      --card: #ffffff;
+      --text: #1f2a27;
+      --muted: #5d6b67;
+      --primary: #0f5c4a;
+      --primary-dark: #0b3d30;
+      --accent: #c9a24a;
+      --border: #e4e0d4;
     }
-    a { color: #d9b867; font-weight: 600; }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0e1513;
+        --card: #16211e;
+        --text: #e8eeec;
+        --muted: #9fb0ab;
+        --primary: #4fc3a1;
+        --primary-dark: #0b3d30;
+        --accent: #d9b867;
+        --border: #24332f;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    header {
+      background: linear-gradient(145deg, #0f5c4a 0%, #0b3d30 100%);
+      color: #fff;
+      padding: 56px 20px 48px;
+      text-align: center;
+    }
+    .badge {
+      display: inline-block;
+      background: rgba(201, 162, 74, 0.2);
+      border: 1px solid rgba(201, 162, 74, 0.55);
+      color: #f3dc9b;
+      padding: 5px 14px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      margin-bottom: 14px;
+    }
+    header h1 {
+      margin: 0 0 10px;
+      font-size: 2.1rem;
+      letter-spacing: -0.01em;
+    }
+    header p {
+      margin: 0 auto 24px;
+      max-width: 600px;
+      opacity: 0.9;
+      font-size: 1.05rem;
+    }
+    .actions {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 11px 20px;
+      border-radius: 999px;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 0.95rem;
+      transition: transform 0.15s ease, opacity 0.15s ease;
+    }
+    .btn:hover { opacity: 0.92; transform: translateY(-1px); }
+    .btn-gold {
+      background: var(--accent);
+      color: #0b3d30;
+    }
+    .btn-outline {
+      background: rgba(255, 255, 255, 0.12);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+    }
+    main {
+      max-width: 920px;
+      margin: 0 auto;
+      padding: 36px 16px 56px;
+    }
+    h2 {
+      color: var(--primary);
+      font-size: 1.35rem;
+      margin: 0 0 16px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 16px;
+      margin-bottom: 32px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+    }
+    .card-icon {
+      font-size: 1.6rem;
+      margin-bottom: 8px;
+    }
+    .card h3 {
+      margin: 0 0 6px;
+      font-size: 1.05rem;
+      color: var(--text);
+    }
+    .card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+    .support-box {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      border-radius: 16px;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .support-box p { margin: 0; color: var(--muted); }
+    .links-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      margin-top: 4px;
+    }
+    .links-row a {
+      color: var(--primary);
+      font-weight: 600;
+      text-decoration: none;
+    }
+    .links-row a:hover { text-decoration: underline; }
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.86rem;
+      padding: 0 16px 36px;
+    }
+    footer a { color: var(--primary); text-decoration: none; }
   </style>
 </head>
 <body>
-  <div>
+  <header>
+    <div class="badge">🌙 Vestark · Android Uygulaması</div>
     <h1>Kalp Kıblesi: Ezan &amp; Namaz</h1>
-    <p>Gizlilik Politikası sayfasına yönlendiriliyorsunuz...</p>
-    <p><a href="./privacy-policy.html">Devam etmek için tıklayın / Privacy Policy</a></p>
-  </div>
+    <p>
+      Günlük ibadetleriniz için namaz vakitleri, hassas kıble pusulası, Kur'an-ı Kerim,
+      zikirmatik, dua kardeşliği ve yapay zekâ destekli İslami rehber tek uygulamada.
+    </p>
+    <div class="actions">
+      <a class="btn btn-gold" href="./privacy-policy.html">📄 Gizlilik Politikası</a>
+      <a class="btn btn-outline" href="./privacy-policy.html#tr-hesap-silme">🗑️ Hesap ve Veri Silme</a>
+      <a class="btn btn-outline" href="mailto:info@vestark.com">✉️ info@vestark.com</a>
+    </div>
+  </header>
+
+  <main>
+    <h2>Öne Çıkan Özellikler</h2>
+    <div class="grid">
+      <div class="card">
+        <div class="card-icon">🕌</div>
+        <h3>Namaz Vakitleri &amp; Ezan</h3>
+        <p>Bulunduğunuz konuma veya seçtiğiniz şehre göre Diyanet uyumlu güncel namaz vakitleri ve hatırlatıcılar.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">🧭</div>
+        <h3>Kıble Pusulası &amp; Yakındaki Camiler</h3>
+        <p>Cihaz sensörleriyle hassas kıble yönü bulma ve yakın çevrenizdeki camileri listeleme.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">📖</div>
+        <h3>Kur'an-ı Kerim &amp; İbadet Araçları</h3>
+        <p>Sureler, mealler, sesli dinleme, zikirmatik, kaza namazı takibi ve imsakiye. Kur'an ve namaz ekranları reklamsızdır.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">🤲</div>
+        <h3>Dua Kardeşliği</h3>
+        <p>Toplulukla dua paylaşın, birbirinizin dualarına âmin deyin ve manevi paylaşımlarda bulunun.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">✨</div>
+        <h3>Kalp Kıblesi AI</h3>
+        <p>İbadetler ve İslami genel kültür hakkında sorularınız için yapay zekâ destekli yardımcı asistan.</p>
+      </div>
+      <div class="card">
+        <div class="card-icon">🔒</div>
+        <h3>Gizlilik Öncelikli</h3>
+        <p>Verileriniz aktarım sırasında şifrelenir, satılmaz ve dilediğiniz zaman hesabınızla birlikte kalıcı olarak silinebilir.</p>
+      </div>
+    </div>
+
+    <div class="support-box">
+      <h2>Destek, Gizlilik ve Hesap Yönetimi</h2>
+      <p>
+        <strong>Kalp Kıblesi: Ezan &amp; Namaz</strong> (paket adı: <code>com.kalpkiblesi.namaz</code>)
+        ile ilgili destek, gizlilik soruları veya hesap/veri silme talepleriniz için aşağıdaki bağlantıları
+        kullanabilir ya da doğrudan <a href="mailto:info@vestark.com" style="color: var(--primary); font-weight: 600;">info@vestark.com</a>
+        adresinden bize ulaşabilirsiniz.
+      </p>
+      <div class="links-row">
+        <a href="./privacy-policy.html">Gizlilik Politikası (TR)</a>
+        <a href="./privacy-policy.html#en">Privacy Policy (EN)</a>
+        <a href="./privacy-policy.html#tr-hesap-silme">Hesap ve Veri Silme</a>
+        <a href="./privacy-policy.html#en-account-deletion">Account &amp; Data Deletion</a>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    © 2026 Vestark · Kalp Kıblesi: Ezan &amp; Namaz ·
+    <a href="mailto:info@vestark.com">info@vestark.com</a> ·
+    <a href="./privacy-policy.html">Gizlilik Politikası</a>
+  </footer>
 </body>
 </html>
