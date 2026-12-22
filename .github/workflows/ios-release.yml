@@ -23,16 +23,15 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Validate required Apple & AdMob secrets
+      - name: Validate required Apple secrets
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
-          IOS_ADMOB_APP_ID: ${{ secrets.IOS_ADMOB_APP_ID }}
         run: |
           MISSING=0
-          for VAR in APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_PRIVATE_KEY IOS_ADMOB_APP_ID; do
+          for VAR in APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_PRIVATE_KEY; do
             if [ -z "${!VAR}" ]; then
               echo "::error::Missing required GitHub Secret: $VAR"
               MISSING=1
@@ -83,7 +82,9 @@ jobs:
           INPUT_BUILD_NUMBER: ${{ inputs.build_number }}
         run: |
           BUILD_NUM="${INPUT_BUILD_NUMBER:-$GITHUB_RUN_NUMBER}"
-          /usr/libexec/PlistBuddy -c "Set :GADApplicationIdentifier ${IOS_ADMOB_APP_ID}" ios/KalpKblesi/Info.plist
+          if [ -n "${IOS_ADMOB_APP_ID}" ]; then
+            /usr/libexec/PlistBuddy -c "Set :GADApplicationIdentifier ${IOS_ADMOB_APP_ID}" ios/KalpKblesi/Info.plist
+          fi
           /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${BUILD_NUM}" ios/KalpKblesi/Info.plist
           echo "Configured CFBundleVersion=${BUILD_NUM}"
 
