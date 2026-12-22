@@ -105,15 +105,53 @@ jobs:
           r = requests.get(f"{base}/betaTesters", headers=headers, params={"filter[email]": email})
           r.raise_for_status()
           testers = r.json().get("data", [])
+          added_to_internal = False
           if testers:
               tester_id = testers[0]["id"]
-              print(f"Tester already exists ({tester_id}), adding to group {group_id}...")
+              print(f"Tester already exists ({tester_id}), trying external group {group_id}...")
               r = requests.post(
                   f"{base}/betaGroups/{group_id}/relationships/betaTesters",
                   headers=headers,
                   json={"data": [{"type": "betaTesters", "id": tester_id}]},
               )
-              if r.status_code not in (200, 201, 204):
+              if r.status_code == 409:
+                  print("Tester is an internal team member; creating/using Internal Testers group (no Beta Review needed)...")
+                  internal_group = next((g for g in groups if g["attributes"].get("isInternalGroup")), None)
+                  if not internal_group:
+                      r_ig = requests.post(
+                          f"{base}/betaGroups",
+                          headers=headers,
+                          json={
+                              "data": {
+                                  "type": "betaGroups",
+                                  "attributes": {
+                                      "name": "Internal Testers",
+                                      "isInternalGroup": True,
+                                      "hasAccessToAllBuilds": True,
+                                  },
+                                  "relationships": {
+                                      "app": {"data": {"type": "apps", "id": app_id}}
+                                  },
+                              }
+                          },
+                      )
+                      r_ig.raise_for_status()
+                      internal_group = r_ig.json()["data"]
+                      print(f"Created internal group 'Internal Testers' ({internal_group['id']})")
+                  else:
+                      print(f"Using internal group '{internal_group['attributes']['name']}' ({internal_group['id']})")
+                  group_id = internal_group["id"]
+                  r2 = requests.post(
+                      f"{base}/betaGroups/{group_id}/relationships/betaTesters",
+                      headers=headers,
+                      json={"data": [{"type": "betaTesters", "id": tester_id}]},
+                  )
+                  if r2.status_code not in (200, 201, 204):
+                      print("Add to internal group response:", r2.status_code, r2.text)
+                      r2.raise_for_status()
+                  print(f"Added {email} to Internal Testers group successfully!")
+                  added_to_internal = True
+              elif r.status_code not in (200, 201, 204):
                   print("Add to group response:", r.status_code, r.text)
                   r.raise_for_status()
           else:
@@ -137,28 +175,31 @@ jobs:
               tester_id = r.json()["data"]["id"]
               print(f"Created and invited tester {email} ({tester_id})")
 
-          # 4. Attach latest VALID build to the beta group
-          r = requests.get(
-              f"{base}/builds",
-              headers=headers,
-              params={"filter[app]": app_id, "filter[processingState]": "VALID", "sort": "-uploadedDate", "limit": 5},
-          )
-          r.raise_for_status()
-          builds = r.json().get("data", [])
-          if builds:
-              latest = builds[0]
-              build_id = latest["id"]
-              version = latest["attributes"].get("version")
-              print(f"Attaching latest VALID build #{version} ({build_id}) to group {group_id}...")
-              r = requests.post(
-                  f"{base}/betaGroups/{group_id}/relationships/builds",
+          # 4. Attach latest VALID build to the beta group (if not internal with automatic access)
+          if not added_to_internal:
+              r = requests.get(
+                  f"{base}/builds",
                   headers=headers,
-                  json={"data": [{"type": "builds", "id": build_id}]},
+                  params={"filter[app]": app_id, "filter[processingState]": "VALID", "sort": "-uploadedDate", "limit": 5},
               )
-              if r.status_code not in (200, 201, 204):
-                  print("Attach build response:", r.status_code, r.text)
+              r.raise_for_status()
+              builds = r.json().get("data", [])
+              if builds:
+                  latest = builds[0]
+                  build_id = latest["id"]
+                  version = latest["attributes"].get("version")
+                  print(f"Attaching latest VALID build #{version} ({build_id}) to group {group_id}...")
+                  r = requests.post(
+                      f"{base}/betaGroups/{group_id}/relationships/builds",
+                      headers=headers,
+                      json={"data": [{"type": "builds", "id": build_id}]},
+                  )
+                  if r.status_code not in (200, 201, 204):
+                      print("Attach build response:", r.status_code, r.text)
+                  else:
+                      print(f"Attached build #{version} to group successfully!")
               else:
-                  print(f"Attached build #{version} to group successfully!")
+                  print("No VALID processed build found yet; tester is in group and will get the build once ready.")
           else:
-              print("No VALID processed build found yet; tester is in group and will get the build once ready.")
+              print("Internal Testers group has automatic access to all builds — TestFlight invite sent!")
           PY
