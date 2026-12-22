@@ -1,0 +1,164 @@
+name: TestFlight Add Beta Tester
+
+on:
+  workflow_dispatch:
+    inputs:
+      email:
+        description: "Tester e-posta adresi"
+        required: true
+      first_name:
+        description: "Tester adı"
+        required: false
+        default: "Beta"
+      last_name:
+        description: "Tester soyadı"
+        required: false
+        default: "Tester"
+      group_name:
+        description: "TestFlight Beta Grubu adı"
+        required: false
+        default: "Beta Testers"
+
+jobs:
+  add-tester:
+    name: Add TestFlight Tester
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Install Python JWT & requests
+        run: python3 -m pip install --quiet PyJWT cryptography requests
+
+      - name: Add tester and attach latest build via App Store Connect API
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          TESTER_EMAIL: ${{ inputs.email }}
+          TESTER_FIRST_NAME: ${{ inputs.first_name }}
+          TESTER_LAST_NAME: ${{ inputs.last_name }}
+          GROUP_NAME: ${{ inputs.group_name }}
+        run: |
+          python3 - <<'PY'
+          import os, time, jwt, requests
+
+          key_id = os.environ["ASC_KEY_ID"]
+          issuer_id = os.environ["ASC_ISSUER_ID"]
+          private_key = os.environ["ASC_PRIVATE_KEY"]
+          email = os.environ["TESTER_EMAIL"].strip()
+          first_name = os.environ["TESTER_FIRST_NAME"].strip() or "Beta"
+          last_name = os.environ["TESTER_LAST_NAME"].strip() or "Tester"
+          group_name = os.environ["GROUP_NAME"].strip() or "Beta Testers"
+
+          now = int(time.time())
+          token = jwt.encode(
+              {"iss": issuer_id, "iat": now, "exp": now + 1200, "aud": "appstoreconnect-v1"},
+              private_key,
+              algorithm="ES256",
+              headers={"kid": key_id, "typ": "JWT"},
+          )
+          headers = {
+              "Authorization": f"Bearer {token}",
+              "Content-Type": "application/json",
+          }
+          base = "https://api.appstoreconnect.apple.com/v1"
+
+          # 1. Find app by bundleId
+          r = requests.get(f"{base}/apps", headers=headers, params={"filter[bundleId]": "com.kalpkiblesi.namaz"})
+          r.raise_for_status()
+          apps = r.json().get("data", [])
+          if not apps:
+              raise SystemExit("App com.kalpkiblesi.namaz not found in App Store Connect")
+          app_id = apps[0]["id"]
+          print(f"Found app id: {app_id}")
+
+          # 2. Find or create external beta group
+          r = requests.get(f"{base}/apps/{app_id}/betaGroups", headers=headers, params={"limit": 50})
+          r.raise_for_status()
+          groups = r.json().get("data", [])
+          target_group = next((g for g in groups if g["attributes"].get("name") == group_name), None)
+          if not target_group:
+              target_group = next((g for g in groups if not g["attributes"].get("isInternalGroup")), None)
+          if not target_group:
+              payload = {
+                  "data": {
+                      "type": "betaGroups",
+                      "attributes": {
+                          "name": group_name,
+                          "publicLinkEnabled": False,
+                      },
+                      "relationships": {
+                          "app": {"data": {"type": "apps", "id": app_id}}
+                      },
+                  }
+              }
+              r = requests.post(f"{base}/betaGroups", headers=headers, json=payload)
+              r.raise_for_status()
+              target_group = r.json()["data"]
+              print(f"Created external beta group '{group_name}' ({target_group['id']})")
+          else:
+              print(f"Using beta group '{target_group['attributes']['name']}' ({target_group['id']})")
+
+          group_id = target_group["id"]
+
+          # 3. Find existing tester or create & attach to beta group
+          r = requests.get(f"{base}/betaTesters", headers=headers, params={"filter[email]": email})
+          r.raise_for_status()
+          testers = r.json().get("data", [])
+          if testers:
+              tester_id = testers[0]["id"]
+              print(f"Tester already exists ({tester_id}), adding to group {group_id}...")
+              r = requests.post(
+                  f"{base}/betaGroups/{group_id}/relationships/betaTesters",
+                  headers=headers,
+                  json={"data": [{"type": "betaTesters", "id": tester_id}]},
+              )
+              if r.status_code not in (200, 201, 204):
+                  print("Add to group response:", r.status_code, r.text)
+                  r.raise_for_status()
+          else:
+              payload = {
+                  "data": {
+                      "type": "betaTesters",
+                      "attributes": {
+                          "email": email,
+                          "firstName": first_name,
+                          "lastName": last_name,
+                      },
+                      "relationships": {
+                          "betaGroups": {"data": [{"type": "betaGroups", "id": group_id}]}
+                      },
+                  }
+              }
+              r = requests.post(f"{base}/betaTesters", headers=headers, json=payload)
+              if r.status_code not in (200, 201):
+                  print("Create tester response:", r.status_code, r.text)
+                  r.raise_for_status()
+              tester_id = r.json()["data"]["id"]
+              print(f"Created and invited tester {email} ({tester_id})")
+
+          # 4. Attach latest VALID build to the beta group
+          r = requests.get(
+              f"{base}/builds",
+              headers=headers,
+              params={"filter[app]": app_id, "filter[processingState]": "VALID", "sort": "-uploadedDate", "limit": 5},
+          )
+          r.raise_for_status()
+          builds = r.json().get("data", [])
+          if builds:
+              latest = builds[0]
+              build_id = latest["id"]
+              version = latest["attributes"].get("version")
+              print(f"Attaching latest VALID build #{version} ({build_id}) to group {group_id}...")
+              r = requests.post(
+                  f"{base}/betaGroups/{group_id}/relationships/builds",
+                  headers=headers,
+                  json={"data": [{"type": "builds", "id": build_id}]},
+              )
+              if r.status_code not in (200, 201, 204):
+                  print("Attach build response:", r.status_code, r.text)
+              else:
+                  print(f"Attached build #{version} to group successfully!")
+          else:
+              print("No VALID processed build found yet; tester is in group and will get the build once ready.")
+          PY
