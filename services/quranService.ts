@@ -6,9 +6,30 @@ const BASE_URL = 'https://api.alquran.cloud/v1';
  * Editions:
  * 1. quran-uthmani (Arabic)
  * 2. tr.diyanet (Turkish Translation)
- * 3. en.transliteration (Latin Pronunciation/Reading)
+ * 3. tr.transliteration (Turkish Pronunciation/Reading)
  */
-const EDITIONS = 'quran-uthmani,tr.diyanet,en.transliteration';
+const EDITIONS = 'quran-uthmani,tr.diyanet,tr.transliteration';
+
+const BISMILLAH_PREFIXES = [
+  'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ',
+  'بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ',
+];
+
+function stripDuplicateBismillah(text: string, surahNumber: number, ayahNumber: number): string {
+  const cleaned = text.replace(/^\uFEFF/, '').trim();
+  if (surahNumber === 1 || surahNumber === 9 || ayahNumber !== 1) {
+    return cleaned;
+  }
+  for (const prefix of BISMILLAH_PREFIXES) {
+    if (cleaned.startsWith(prefix)) {
+      const rest = cleaned.slice(prefix.length).trim();
+      if (rest.length > 0) {
+        return rest;
+      }
+    }
+  }
+  return cleaned;
+}
 
 export interface ParsedVerse {
   number: number;
@@ -23,7 +44,7 @@ interface RawAyah {
   text: string;
 }
 
-const CACHE_VERSION = 'v1_trans_';
+const CACHE_VERSION = 'v2_tr_trans_';
 
 /**
  * Local verse data map — surahs with embedded data load instantly,
@@ -75,9 +96,9 @@ export async function fetchSurahVerses(surahNumber: number): Promise<ParsedVerse
 
   const verses: ParsedVerse[] = arabicAyahs.map((ayah, idx) => ({
     number: ayah.numberInSurah,
-    arabic: ayah.text,
-    turkish: turkishAyahs[idx]?.text ?? '',
-    pronunciation: transAyahs[idx]?.text ?? '',
+    arabic: stripDuplicateBismillah(ayah.text, surahNumber, ayah.numberInSurah),
+    turkish: (turkishAyahs[idx]?.text ?? '').trim(),
+    pronunciation: (transAyahs[idx]?.text ?? '').trim(),
   }));
 
   try {
